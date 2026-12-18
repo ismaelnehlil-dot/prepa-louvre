@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prépa École du Louvre</title>
+<meta name="description" content="Révisions pour le concours d'entrée en premier cycle de l'École du Louvre, session 2027. Fonctionne sans réseau.">
+<meta name="theme-color" content="#8b1e2d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141010);--ink:light-dark(#1d1616,#f2ebe7);--mute:light-dark(#6b5d5a,#b3a5a1);--red:#8b1e2d;--red2:light-dark(#a8303f,#e0707e);--blue:light-dark(#2342c4,#93a8ff);--soft:light-dark(#f7f1ef,#221a19);--line:light-dark(#e7dcd8,#3a2d2b);--ok:light-dark(#1d7a4d,#5fd39a);--ko:light-dark(#b3261e,#ff8a80);--nav:64px;--serif:Georgia,"Times New Roman",serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 12px);overflow-x:clip}
+h1,h2,h3{font-family:var(--serif);line-height:1.1;margin:0 0 .4em;font-weight:700}
+h2{font-size:28px}h3{font-size:21px}
+p{margin:0 0 .8em}
+a{color:var(--blue)}
+.top{position:sticky;top:0;z-index:20;background:var(--red);color:#fff;padding:calc(env(safe-area-inset-top) + 10px) 16px 10px;display:flex;align-items:center;gap:10px}
+.top h1{font-size:22px;margin:0;flex:1}
+.top .net{font-size:13px;opacity:.85;white-space:nowrap}
+.page{max-width:760px;margin:0 auto;padding:16px}
+.hide{display:none!important}
+.mute{color:var(--mute)}.small{font-size:15px}.tiny{font-size:13px}
+.card{border:1px solid var(--line);border-radius:16px;padding:16px;background:var(--bg);margin-bottom:14px}
+.soft{background:var(--soft);border-color:transparent}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.stack{display:grid;gap:10px}
+button,.btn{font:inherit;font-size:17px;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+button:active{transform:scale(.98)}
+button.p,.btn.p{background:var(--red);color:#fff;border-color:var(--red)}
+button.b{background:var(--blue);color:light-dark(#fff,#0b1020);border-color:var(--blue)}
+button.big{width:100%;min-height:64px;font-size:19px;font-weight:600;border-radius:16px}
+button.wide{width:100%}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+input,textarea,select{font:inherit;font-size:17px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+textarea{min-height:180px;resize:vertical;line-height:1.6}
+label.f{display:block;font-weight:600;margin:14px 0 6px}
+.pill{display:inline-block;padding:3px 10px;border-radius:99px;background:var(--soft);font-size:13px;margin:2px 4px 2px 0}
+.pill.red{background:var(--red);color:#fff}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:14px}
+.seg button{flex:1;border:0;border-radius:0;min-height:46px;font-size:16px;padding:0 6px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+/* barre de navigation */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom)}
+nav.tabs a{height:var(--nav);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--mute);text-decoration:none;font-size:12px;font-weight:500}
+nav.tabs a svg{width:26px;height:26px}
+nav.tabs a.on{color:var(--red2)}
+/* accueil */
+.hero{background:var(--red);color:#fff;border-radius:18px;padding:18px;margin-bottom:14px}
+.hero .cd{font-family:var(--serif);font-size:64px;line-height:.9;font-weight:700}
+.hero .row{align-items:flex-end}
+.dl{border-left:4px solid var(--red2)}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat{padding:12px}.stat b{display:block;font-family:var(--serif);font-size:30px;line-height:1;color:var(--red2)}
+.meter{height:8px;border-radius:9px;background:var(--soft);overflow:hidden;margin-top:8px}.meter i{display:block;height:100%;background:var(--blue)}
+ul.todo{list-style:none;padding:0;margin:0}
+ul.todo li{border-bottom:1px solid var(--line)}
+ul.todo li:last-child{border:0}
+ul.todo label{display:flex;gap:12px;align-items:flex-start;padding:10px 0;cursor:pointer}
+ul.todo input{width:24px;height:24px;flex:none;margin-top:1px;accent-color:var(--red)}
+ul.todo .done span{text-decoration:line-through;color:var(--mute)}
+.streak{font-size:15px;margin-top:8px}
+/* œuvres */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.w{display:flex;flex-direction:column;align-items:stretch;text-align:left;padding:0;overflow:hidden;border-radius:14px;min-height:auto;gap:0}
+.w .th{aspect-ratio:4/3;background:var(--soft);display:grid;place-items:center;color:var(--mute);font-size:13px;overflow:hidden}
+.w .th img{width:100%;height:100%;object-fit:cover}
+.w .tx{padding:8px 10px 10px;display:grid;gap:2px}
+.w .n{font-family:var(--serif);font-size:16px;line-height:1.15;font-weight:700}
+.w.ok{border-color:var(--ok);border-width:2px}
+.lv{display:inline-flex;gap:3px;margin-top:4px}.lv i{width:10px;height:10px;border-radius:3px;background:var(--line)}.lv i.f{background:var(--ok)}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.filters input{grid-column:1/-1}
+/* feuille plein écran */
+.sheet{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding-bottom:calc(env(safe-area-inset-bottom) + 20px)}
+.sheet .sh{position:sticky;top:0;background:var(--red);color:#fff;padding:calc(env(safe-area-inset-top) + 8px) 8px 8px 16px;display:flex;align-items:center;gap:8px;z-index:2}
+.sheet .sh h2{font-size:20px;margin:0;flex:1}
+.sheet .sh button{background:transparent;color:#fff;border-color:rgba(255,255,255,.4);min-height:42px}
+.pic{width:100%;max-height:60vh;object-fit:contain;background:var(--soft);border-radius:12px;display:block}
+.credit{font-size:12px;color:var(--mute);margin:4px 0 12px}
+.ref{background:var(--soft);border-radius:12px;padding:12px;font-size:15px}
+.prog{height:6px;background:rgba(255,255,255,.3);border-radius:9px;overflow:hidden;flex:1;max-width:160px}.prog i{display:block;height:100%;background:#fff}
+/* cartes et quiz */
+.fc{min-height:260px;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:20px;border-radius:18px;border:2px solid var(--red2);text-align:center}
+.fc .t{font-family:var(--serif);font-size:28px;line-height:1.1;font-weight:700}
+.fc img{max-height:38vh;object-fit:contain;border-radius:10px;width:100%}
+.opts{display:grid;gap:8px;margin-top:12px}
+.opts button{justify-content:flex-start;text-align:left;padding:10px 14px;min-height:52px;line-height:1.3}
+.opts button.good{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 16%,transparent)}
+.opts button.bad{border-color:var(--ko);background:color-mix(in srgb,var(--ko) 16%,transparent)}
+.rate{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.rate button{padding:0 6px;font-size:15px}
+.cats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 14px}
+.cats label{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;font-size:15px}
+.cats input{width:22px;height:22px;flex:none;accent-color:var(--red)}
+.sc .r{display:grid;grid-template-columns:9em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px;margin:6px 0}
+.sc .t{height:10px;background:var(--soft);border-radius:9px;overflow:hidden}.sc .t i{display:block;height:100%;background:var(--blue)}
+.tl .e{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.tl .e b{color:var(--red2)}
+/* épreuves */
+.timer{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0}
+.timer .clk{font-family:var(--serif);font-size:42px;line-height:1;font-weight:700;min-width:3.4em;color:var(--red2)}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:14px;text-align:center;display:grid;place-items:center;min-height:160px;cursor:pointer}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+.steps li{counter-increment:s;padding:10px 0 10px 42px;position:relative;border-bottom:1px solid var(--line);font-size:15px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:10px;width:28px;height:28px;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;font-weight:600;font-size:14px}
+.voc p{margin:0 0 8px;font-size:15px}
+.grid2 .r{display:grid;grid-template-columns:minmax(0,1fr) 5.2em;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.grid2 select{padding:8px}
+.total{font-family:var(--serif);font-size:34px;font-weight:700;color:var(--red2)}
+.pick{display:grid;gap:4px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px}
+.pick label{display:flex;gap:10px;align-items:flex-start;font-size:15px;padding:6px;cursor:pointer;border-radius:8px}
+.pick input{width:20px;height:20px;flex:none;accent-color:var(--red);margin-top:2px}
+.pick label.sug{background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.sujet{font-family:var(--serif);font-size:26px;line-height:1.15;font-weight:700;color:var(--red2);margin:6px 0 10px}
+.model{white-space:pre-wrap;font-size:15px;background:var(--soft);border-radius:12px;padding:12px}
+.carnet .e{border-bottom:1px solid var(--line);padding:10px 0;font-size:15px}
+/* planning */
+.wk{border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.wk summary{list-style:none;cursor:pointer;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) 70px;gap:10px;align-items:center}
+.wk summary::-webkit-details-marker{display:none}
+.wk.now{border-color:var(--red2);border-width:2px}
+.wk.hol{background:color-mix(in srgb,var(--blue) 6%,transparent)}
+.wk .ph{font-size:13px;color:var(--mute)}
+.wk .bd{padding:0 14px 12px}
+.wp{height:8px;background:var(--soft);border-radius:9px;overflow:hidden}.wp i{display:block;height:100%;background:var(--ok)}
+.toast{position:fixed;left:50%;bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 14px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-size:15px;z-index:60;max-width:90vw;text-align:center}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><h1 id="ttl">Aujourd'hui</h1><span class="net" id="net"></span></header>
+
+<main class="page">
+
+<!-- AUJOURD'HUI -->
+<section id="v-jour" class="view">
+<div class="hero">
+<div class="row"><div class="cd" id="days">–</div><div>jours avant l'épreuve<br><span class="small" style="opacity:.85">samedi 17 avril 2027, 13 h</span></div></div>
+</div>
+<button class="p big" id="go-session">▶ Ma séance du jour · 20 min</button>
+<p class="streak mute" id="streak"></p>
+<div class="card dl" id="deadline"></div>
+<div class="card"><h3>Cette semaine</h3><p class="mute small" id="wkname"></p><ul class="todo" id="wktodo"></ul></div>
+<div class="stats" id="stats"></div>
+<details class="card"><summary><strong>Ce qu'il faut savoir sur le concours</strong></summary>
+<ul class="small" style="padding-left:18px;margin:10px 0 0">
+<li>Inscription <strong>uniquement sur Parcoursup</strong> (frais de dossier 68 €, boursiers exonérés). Présélection sur les notes du bac de français et du contrôle continu.</li>
+<li>Spécialité ou option <strong>Histoire des arts</strong> en Terminale : dispense de présélection.</li>
+<li>Trois exercices, 80 points, environ 3 h : repères (20 pts), description d'une œuvre (20 pts), composition (40 pts).</li>
+<li>Composition : <strong>au moins 4 œuvres de la liste</strong>, citées avec titre souligné, date et lieu de conservation.</li>
+<li><strong>Malus de 5 points</strong> au-delà de 20 fautes d'orthographe sur la description ou la composition.</li>
+<li>Livre conseillé : N. Laneyrie-Dagen, <em>Histoire de l'art pour tous</em>, Hazan.</li>
+</ul>
+<p class="tiny mute" style="margin-top:8px">Dates à revérifier sur parcoursup.gouv.fr et sur la page du concours de l'École du Louvre.</p>
+</details>
+<details class="card" id="settings"><summary><strong>Réglages et sauvegarde</strong></summary>
+<div class="stack" style="margin-top:12px">
+<p class="small" id="imgstat"></p>
+<button id="dl-img">Télécharger les images pour le hors-ligne</button>
+<button id="install" class="hide b">Installer l'application sur le téléphone</button>
+<p class="small mute" style="margin:6px 0 0">Ta progression reste dans ce téléphone. Fais une copie de temps en temps (par exemple dans Google Drive) pour ne rien perdre si tu changes de téléphone.</p>
+<button id="export">Enregistrer une copie de ma progression</button>
+<label class="btn" for="import">Reprendre une copie</label><input type="file" id="import" accept="application/json,.json" class="hide">
+<button id="reset" style="color:var(--ko)">Tout effacer et recommencer</button>
+<p class="tiny mute">Images : Wikimedia Commons (licences indiquées sous chaque image). Fiches rédigées pour la révision, à compléter avec les notices des musées.</p>
+</div>
+</details>
+</section>
+
+<!-- ŒUVRES -->
+<section id="v-oeuvres" class="view hide">
+<div class="seg"><button id="m-list" class="on">Fiches</button><button id="m-cards">Cartes</button><button id="m-reco">Reconnaître</button></div>
+<div id="o-list">
+<p class="small mute" id="mastery"></p>
+<div class="filters">
+<input id="q" type="search" placeholder="Chercher une œuvre, un artiste, un musée…" aria-label="Chercher">
+<select id="fper" aria-label="Période"><option value="">Toutes périodes</option></select>
+<select id="fth" aria-label="Thème"><option value="">Tous thèmes</option></select>
+</div>
+<div class="grid" id="works"></div>
+</div>
+<div id="o-cards" class="hide"></div>
+<div id="o-reco" class="hide"></div>
+</section>
+
+<!-- REPÈRES -->
+<section id="v-reperes" class="view hide">
+<p class="small mute">Exercice 1 : environ 20 minutes, 20 points. Cartes et plans, repères chronologiques, civilisations et sites des Antiquités orientales, égyptiennes, grecques, romaines, indiennes et chinoises.</p>
+<div class="card" id="qzone"></div>
+<details class="card"><summary><strong>Choisir les séries</strong></summary><div class="cats" id="cats"></div></details>
+<div class="card"><h3>Ta réussite par série</h3><div class="sc" id="qscore"></div></div>
+<details class="card"><summary><strong>Frise de repères</strong></summary><div class="tl" id="tl" style="margin-top:8px"></div></details>
+</section>
+
+<!-- ÉPREUVES -->
+<section id="v-epreuves" class="view hide">
+<div class="seg"><button id="e-desc" class="on">Description</button><button id="e-comp">Composition</button><button id="e-blanc">Concours blanc</button></div>
+
+<div id="x-desc">
+<p class="small mute">Exercice 2 : environ 40 minutes, 20 points. On décrit, on n'interprète pas. Le jury note l'acuité du regard, la précision du vocabulaire, la structure et la langue.</p>
+<div class="card">
+<h3>1. L'œuvre à décrire</h3>
+<div class="row"><button class="p" id="d-draw">Tirer une œuvre</button><label class="btn" for="d-file">Ma propre photo</label><input type="file" id="d-file" accept="image/*" class="hide"></div>
+<div id="d-pic" style="margin-top:12px"></div>
+</div>
+<div class="card">
+<h3>2. Décris en 40 minutes</h3>
+<div class="timer" id="t-desc"></div>
+<textarea id="d-text" placeholder="Commence par une vue d'ensemble : nature de l'œuvre, format, composition générale…" style="min-height:280px"></textarea>
+<p class="small mute" id="d-count"></p>
+</div>
+<div class="card"><h3>3. Corrige-toi</h3><div id="d-grid"></div>
+<div class="stack" style="margin-top:12px"><button class="b" id="d-claude">Préparer pour Claude</button><button id="d-save">Enregistrer dans mon carnet</button><button id="d-new">Nouvelle description</button></div></div>
+<details class="card"><summary><strong>La méthode</strong></summary>
+<ol class="steps" style="margin-top:8px">
+<li><strong>Identifier sans interpréter.</strong> Nature (peinture, sculpture, objet, architecture), format, vue, support.</li>
+<li><strong>Vue d'ensemble.</strong> Plans (premier plan, plan médian, arrière-plan), lignes de force, symétrie, centre.</li>
+<li><strong>Parcours ordonné.</strong> Du général au détail, du premier plan vers le fond, ou de gauche à droite. Annonce-le et tiens-le.</li>
+<li><strong>Les figures.</strong> Nombre, position, attitude, gestes, regards, vêtements, attributs, objets.</li>
+<li><strong>Couleurs, lumière, matière.</strong> Gamme chromatique, source de lumière, ombres, touche, textures.</li>
+<li><strong>Conclure brièvement</strong> sur l'impression visuelle d'ensemble, sans analyse de style ni contexte.</li>
+<li><strong>Relire 5 minutes</strong> : orthographe, accords, répétitions de « on voit ». Malus au-delà de 20 fautes.</li>
+</ol></details>
+<details class="card"><summary><strong>Un exemple de bonne copie</strong></summary><div class="model" id="m-desc" style="margin-top:10px"></div></details>
+<details class="card"><summary><strong>Vocabulaire à maîtriser</strong></summary><div class="voc" id="voc" style="margin-top:10px"></div></details>
+</div>
+
+<div id="x-comp" class="hide">
+<p class="small mute">Exercice 3 : environ 2 heures, 40 points. Introduction, parties articulées, au moins quatre œuvres de la liste citées et analysées, conclusion.</p>
+<div class="card">
+<div class="row" style="justify-content:space-between"><span class="small mute" id="sjlab"></span><button id="sjnew">Autre sujet</button></div>
+<div class="sujet" id="sujet"></div>
+<div class="timer" id="t-comp"></div>
+</div>
+<div class="card">
+<label class="f" for="c-ana" style="margin-top:0">Analyse du sujet : définis chaque terme</label><textarea id="c-ana" style="min-height:100px"></textarea>
+<label class="f" for="c-prob">Problématique</label><textarea id="c-prob" style="min-height:80px"></textarea>
+<label class="f" for="c-plan">Plan détaillé (parties, sous-parties, œuvre utilisée dans chacune)</label><textarea id="c-plan" style="min-height:160px"></textarea>
+<label class="f">Œuvres mobilisées <span class="mute small" id="c-n"></span></label><p class="tiny mute" style="margin:0 0 6px">En bleu : les œuvres dont les thèmes recoupent le sujet.</p><div class="pick" id="c-works"></div>
+<label class="f" for="c-txt">Rédaction (au minimum l'introduction complète)</label><textarea id="c-txt" style="min-height:240px"></textarea>
+<p class="small mute" id="c-count"></p>
+</div>
+<div class="card"><h3>Corrige-toi</h3><div id="c-grid"></div>
+<div class="stack" style="margin-top:12px"><button class="b" id="c-claude">Préparer pour Claude</button><button id="c-save">Enregistrer dans mon carnet</button><button id="c-new">Nouvelle copie</button></div></div>
+<details class="card"><summary><strong>La méthode en 2 heures</strong></summary>
+<ol class="steps" style="margin-top:8px">
+<li><strong>15 min · Analyser le sujet.</strong> Définis chaque mot, repère le type de question, cherche les tensions.</li>
+<li><strong>10 min · Problématique.</strong> Une vraie question qui dépasse le « oui ou non ».</li>
+<li><strong>20 min · Plan et exemples.</strong> 2 ou 3 parties qui progressent, 4 à 6 œuvres de la liste placées où elles prouvent quelque chose.</li>
+<li><strong>65 min · Rédiger.</strong> Introduction et conclusion soignées. Chaque exemple : référence complète, description précise, lien avec l'argument.</li>
+<li><strong>10 min · Relire.</strong> Orthographe, accords, titres soulignés.</li>
+</ol>
+<div class="ref" style="margin-top:10px"><strong>Citer une œuvre :</strong> Artiste, <u>Titre</u>, date, lieu de conservation. Exemple : Michel-Ange, <u>L'Esclave mourant</u>, 1513-1515, Paris, musée du Louvre.</div></details>
+<details class="card"><summary><strong>Un exemple d'introduction</strong></summary><div class="model" id="m-intro" style="margin-top:10px"></div></details>
+</div>
+
+<div id="x-blanc" class="hide"></div>
+
+<div class="card"><h3>Mon carnet d'entraînement</h3><div class="carnet" id="carnet"></div></div>
+</section>
+
+<!-- PLANNING -->
+<section id="v-planning" class="view hide">
+<p class="small mute">Peu de travail les semaines de cours (environ 2 h), davantage pendant les vacances (zone C). Une semaine chargée au lycée (contrôles, bac blanc) ? Ouvre-la et allège-la d'un geste.</p>
+<div id="weeks"></div>
+</section>
+
+</main>
+
+<nav class="tabs" id="tabs">
+<a href="#jour" data-v="jour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Aujourd'hui</a>
+<a href="#oeuvres" data-v="oeuvres"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-8 8"/></svg>Œuvres</a>
+<a href="#reperes" data-v="reperes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Repères</a>
+<a href="#epreuves" data-v="epreuves"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg>Épreuves</a>
+<a href="#planning" data-v="planning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Planning</a>
+</nav>
+
+<div id="sheet" class="sheet hide" role="dialog" aria-modal="true"><div class="sh"><h2 id="sh-t"></h2><div class="prog hide" id="sh-p"><i></i></div><button id="sh-x">Fermer</button></div><div class="page" id="sh-b"></div></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

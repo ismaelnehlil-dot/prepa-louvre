@@ -1,0 +1,457 @@
+"use strict";
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const R = a => a[Math.floor(Math.random() * a.length)];
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const words = s => (String(s).trim().match(/\S+/g) || []).length;
+const plural = (n, w) => n + " " + w + (n > 1 ? "s" : "");
+const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const dayN = d => Math.round((d.getTime() - d.getTimezoneOffset() * 60000) / 864e5);
+const iso = d => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const fmt = d => d.toLocaleDateString("fr-FR", {day: "numeric", month: "long"});
+function toast(msg, ms = 2600) { const t = document.createElement("div"); t.className = "toast"; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), ms); }
+
+/* ---------- ÉTAT (enregistré dans le téléphone) ---------- */
+const KEY = "edl-prep-v2";
+const BASE = {cards: {}, quiz: {}, plan: {}, light: {}, days: {}, desc: {text: "", pick: null, grid: {}}, comp: {sujet: 0, ana: "", prob: "", plan: "", txt: "", works: [], grid: {}}, log: [], timers: {}, mock: null, updated: 0};
+let S = JSON.parse(JSON.stringify(BASE));
+try { const l = JSON.parse(localStorage.getItem(KEY) || "null"); if (l) S = Object.assign(S, l); } catch (e) {}
+function save() { S.updated = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Mémoire du téléphone pleine : enregistre une copie et fais du tri."); } }
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+/* ---------- RÉSEAU ---------- */
+const net = () => { $("net").textContent = navigator.onLine ? "" : "Hors ligne ✓"; };
+addEventListener("online", () => { net(); cacheImages(false); }); addEventListener("offline", net); net();
+
+/* ---------- NAVIGATION ---------- */
+const VIEWS = {jour: "Aujourd'hui", oeuvres: "Les 33 œuvres", reperes: "Repères", epreuves: "Épreuves", planning: "Planning"};
+function route() {
+  const v = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "jour";
+  Object.keys(VIEWS).forEach(x => $("v-" + x).classList.toggle("hide", x !== v));
+  document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
+  $("ttl").textContent = VIEWS[v];
+  if (v === "jour") renderHome();
+  if (v === "planning") renderPlan();
+  if (v === "oeuvres") renderWorks();
+  window.scrollTo(0, 0);
+}
+addEventListener("hashchange", route);
+
+/* ---------- FEUILLE PLEIN ÉCRAN ---------- */
+let sheetClose = null;
+function openSheet(title, onClose) { const open = !$("sheet").classList.contains("hide"); $("sh-t").textContent = title; $("sh-b").innerHTML = ""; $("sh-p").classList.add("hide"); $("sheet").classList.remove("hide"); document.body.style.overflow = "hidden"; $("sheet").scrollTop = 0; if (onClose || !open) sheetClose = onClose || null; if (!open) history.pushState({sheet: 1}, ""); return $("sh-b"); }
+function closeSheet(fromPop) { if ($("sheet").classList.contains("hide")) return; $("sheet").classList.add("hide"); document.body.style.overflow = ""; const f = sheetClose; sheetClose = null; if (f) f(); if (!fromPop && history.state && history.state.sheet) history.back(); }
+$("sh-x").onclick = () => closeSheet();
+addEventListener("popstate", () => closeSheet(true));
+const setProg = p => { $("sh-p").classList.remove("hide"); $("sh-p").firstChild.style.width = Math.round(p * 100) + "%"; };
+
+/* ---------- IMAGES ---------- */
+const imgOf = w => IMG[w.id];
+function imgTag(x, cls = "pic", alt = "") { return x ? `<img class="${cls}" src="${imgUrl(x.f)}" alt="${esc(alt)}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('p'),{className:'small mute',textContent:'Image indisponible hors ligne : ouvre l\\'application une fois avec du réseau.'}))">` : ""; }
+const credit = x => x ? `<p class="credit">${x.cmp ? "<strong>Œuvre comparable, pas celle du programme.</strong> " : ""}Photo : <a href="${imgPage(x.f)}" target="_blank" rel="noopener">Wikimedia Commons</a>, ${esc(x.l)}</p>` : "";
+const searchLink = w => `https://www.google.com/search?tbm=isch&q=${encodeURIComponent((w.a ? w.a + " " : "") + w.t + " " + w.cons.split(",")[0])}`;
+async function cacheImages(manual) {
+  if (!("caches" in window) || !navigator.onLine) { if (manual) toast("Il faut du réseau pour télécharger les images."); return; }
+  const c = await caches.open("edl-img-v1"); let n = 0, fail = 0;
+  for (const u of ALL_IMG_URLS) {
+    if (await c.match(u)) { n++; continue; }
+    try { const r = await fetch(u, {mode: "no-cors"}); await c.put(u, r); n++; } catch (e) { fail++; }
+    showImgStat(n);
+  }
+  showImgStat(n);
+  if (manual) toast(fail ? `${n} images prêtes, ${fail} en échec : réessaie plus tard.` : "Toutes les images sont prêtes pour le hors-ligne.");
+}
+async function showImgStat(n) {
+  if (n === undefined && "caches" in window) { const c = await caches.open("edl-img-v1"); n = 0; for (const u of ALL_IMG_URLS) if (await c.match(u)) n++; }
+  $("imgstat").textContent = `Images disponibles hors ligne : ${n ?? 0} sur ${ALL_IMG_URLS.length}.`;
+}
+$("dl-img").onclick = () => cacheImages(true);
+
+/* ---------- PLANNING (zone C) ---------- */
+const START = new Date(2026, 11, 21);
+const inHol = d => HOLIDAYS.find(h => d >= parse(h[0]) && d < parse(h[1]));
+const WK_WORKS = [3, 4, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 0, 0, 0, 0];
+const CIV = ["Mésopotamie et Perse", "Égypte", "Grèce", "Rome", "Inde", "Chine", "Toutes civilisations"];
+const WEEKS = [];
+{ let k = 0;
+  for (let i = 0; i < 17; i++) {
+    const s = new Date(START); s.setDate(s.getDate() + i * 7);
+    const e = new Date(s); e.setDate(e.getDate() + 6);
+    const hol = inHol(s); const works = W.slice(k, k + WK_WORKS[i]); k += WK_WORKS[i];
+    const ph = i < 2 ? "Découverte" : i < 13 ? "Approfondissement" : i < 15 ? "Entraînement" : "Sprint final";
+    const T = [], P = [];
+    if (works.length) T.push("Fiches : " + works.map(w => w.t).join(" · ") + " (lis la fiche, regarde l'image, complète avec la notice du musée)");
+    T.push(hol ? "Séance du jour (20 min), chaque jour" : "Séance du jour (20 min), 4 fois dans la semaine");
+    T.push(i < 7 ? "Repères : " + CIV[i] + " (frise, sites, pays actuels), puis une série de 10 questions" : "Repères : deux séries de 10 questions");
+    if (i === 0) T.push("Description : lis la méthode et l'exemple de bonne copie, apprends 15 mots du vocabulaire");
+    else if (i < 15 && (hol || i % 2 === 0)) T.push("Description chronométrée de 40 minutes (onglet Épreuves)");
+    if (i === 1) T.push("Composition : étudie les sujets 2022 et 2025 et l'exemple d'introduction");
+    else if (i >= 2 && i < 13) T.push(hol ? "Composition complète en 2 heures, puis autocorrection" : i % 2 ? "Composition : plan détaillé en 45 minutes avec 4 œuvres" : "Composition : rédige une introduction complète (30 minutes)");
+    else if (i === 13 || i === 14) T.push("Composition complète en 2 heures (mercredi ou samedi après-midi)");
+    if (i === 8) T.push("Visite d'un musée : décris une œuvre sur place, à voix haute");
+    if (i === 15) { T.push("Concours blanc complet (3 h), à 13 h comme le jour J"); T.push("Deuxième concours blanc en fin de semaine"); }
+    if (i === 16) { T.push("Dernier concours blanc en début de semaine, puis révisions légères"); T.push("Préparer convocation, pièce d'identité, stylos ; dormir tôt vendredi"); }
+    if (i === 4) P.push("Parcoursup : crée ton dossier et ajoute le vœu École du Louvre (ouverture le 18 janvier)");
+    if (i === 10) P.push("Parcoursup : vérifie que le vœu est bien enregistré avant le 11 mars");
+    if (i === 12) P.push("Parcoursup : complète ton dossier et confirme le vœu (avant le 1er avril)");
+    if (i === 14) P.push("Parcoursup : vérifie que le vœu est confirmé (dernier jour le 1er avril)");
+    WEEKS.push({i, s, e, hol: hol ? hol[2] : "", ph, T, P, h: i >= 15 ? "10 à 12 h" : hol ? "5 à 6 h" : "environ 2 h", works});
+  }
+}
+const weekTasks = i => { const w = WEEKS[i]; return S.light[i] ? ["Semaine allégée : séance du jour (20 min), 3 fois", ...w.P] : [...w.T, ...w.P]; };
+const tkey = (i, t) => i + "|" + t;
+function weekIdx() { const t = today(); for (let i = WEEKS.length - 1; i >= 0; i--) if (t >= WEEKS[i].s) return i; return 0; }
+function todoHtml(i) { return weekTasks(i).map(t => { const k = tkey(i, t), d = !!S.plan[k]; return `<li class="${d ? "done" : ""}"><label><input type="checkbox" data-k="${esc(k)}" ${d ? "checked" : ""}><span>${t.startsWith("Parcoursup") ? '<span class="pill red">Parcoursup</span> ' : ""}${esc(t)}</span></label></li>`; }).join(""); }
+function renderPlan(keep) {
+  const cur = weekIdx();
+  $("weeks").innerHTML = WEEKS.map((w, i) => { const L = weekTasks(i), d = L.filter(t => S.plan[tkey(i, t)]).length;
+    return `<details class="wk ${i === cur ? "now" : ""} ${w.hol ? "hol" : ""}" ${i === cur || i === keep ? "open" : ""}><summary><div><strong>Semaine ${i + 1} · ${fmt(w.s)} – ${fmt(w.e)}</strong><div class="ph">${w.ph}${w.hol ? " · " + w.hol : ""} · ${S.light[i] ? "allégée" : w.h}${i === cur ? " · <strong>cette semaine</strong>" : ""}</div></div><div><div class="tiny mute" style="text-align:right">${d}/${L.length}</div><div class="wp"><i style="width:${Math.round(d / L.length * 100)}%"></i></div></div></summary><div class="bd"><ul class="todo">${todoHtml(i)}</ul>${w.hol || i >= 15 ? "" : `<button class="wide" data-light="${i}" style="margin-top:8px">${S.light[i] ? "Revenir au programme normal" : "Semaine chargée au lycée : alléger"}</button>`}</div></details>`; }).join("");
+}
+document.addEventListener("change", e => { const k = e.target.dataset && e.target.dataset.k; if (k) { S.plan[k] = e.target.checked; save(); e.target.closest("li").classList.toggle("done", e.target.checked); } });
+document.addEventListener("click", e => { const b = e.target.closest("[data-light]"); if (b) { const i = +b.dataset.light; S.light[i] = !S.light[i]; save(); renderPlan(i); toast(S.light[i] ? "Semaine allégée : seulement la séance du jour." : "Programme normal rétabli."); } });
+
+/* ---------- ACCUEIL ---------- */
+function streak() { let n = 0; const d = today(); if (!S.days[iso(d)]) d.setDate(d.getDate() - 1); while (S.days[iso(d)]) { n++; d.setDate(d.getDate() - 1); } return n; }
+function renderHome() {
+  $("days").textContent = Math.max(0, Math.round((new Date(2027, 3, 17) - today()) / 864e5));
+  const done = S.days[iso(today())]; const st = streak();
+  $("go-session").textContent = done ? "✓ Séance faite · en refaire une" : "▶ Ma séance du jour · 20 min";
+  $("streak").textContent = st ? `${st} jour${st > 1 ? "s" : ""} de suite avec une séance. Continue !` : "Une séance de 20 minutes par jour suffit à tout retenir d'ici avril.";
+  const nx = DEADLINES.find(x => parse(x[0]) >= today());
+  if (nx) { const n = Math.ceil((parse(nx[0]) - today()) / 864e5); $("deadline").innerHTML = `<p class="small mute" style="margin:0 0 4px">Prochaine échéance · ${fmt(parse(nx[0]))}${n ? ` · dans ${plural(n, "jour")}` : " · aujourd'hui"}</p><strong>${esc(nx[1])}</strong>`; } else $("deadline").classList.add("hide");
+  const i = weekIdx(), w = WEEKS[i];
+  $("wkname").textContent = `Semaine ${i + 1} · ${fmt(w.s)} – ${fmt(w.e)} · ${w.hol || w.ph}`;
+  $("wktodo").innerHTML = todoHtml(i);
+  const mast = W.filter(x => lvl(x.id) >= 3).length;
+  const qa = Object.values(S.quiz).reduce((a, c) => [a[0] + c.ok, a[1] + c.n], [0, 0]);
+  const nd = S.log.filter(l => l.type === "desc").length, nc = S.log.filter(l => l.type === "comp").length, nb = S.log.filter(l => l.type === "blanc").length;
+  const sts = [[mast + "/33", "œuvres bien sues", mast / 33], [qa[1] ? Math.round(qa[0] / qa[1] * 100) + " %" : "–", "réussite aux repères", qa[1] ? qa[0] / qa[1] : 0], [nd, "descriptions", Math.min(1, nd / 12)], [nc + nb, "compositions et concours blancs", Math.min(1, (nc + nb) / 10)]];
+  $("stats").innerHTML = sts.map(s => `<div class="card stat"><b>${s[0]}</b><span class="small mute">${s[1]}</span><div class="meter"><i style="width:${Math.round(s[2] * 100)}%"></i></div></div>`).join("");
+  showImgStat();
+}
+
+/* ---------- CARTES MÉMOIRE (répétition espacée) ---------- */
+const GAP = [0, 1, 2, 4, 8, 16];
+const lvl = id => (S.cards[id] && S.cards[id].box) || 0;
+const lv = id => `<span class="lv" title="Niveau de mémorisation">${[1, 2, 3, 4, 5].map(k => `<i class="${lvl(id) >= k ? "f" : ""}"></i>`).join("")}</span>`;
+function rateCard(id, k) { const c = S.cards[id] || {box: 0}; c.box = k === 0 ? 1 : k === 1 ? Math.max(1, c.box) : Math.min(5, c.box + 1); c.due = dayN(today()) + GAP[c.box]; S.cards[id] = c; save(); }
+function dueCards(n) { const t = dayN(today()); const due = shuffle(W.filter(w => (S.cards[w.id] ? S.cards[w.id].due : 0) <= t)); const pool = due.length ? due : W.slice().sort((a, b) => lvl(a.id) - lvl(b.id)).slice(0, 10); return {due: due.length, list: shuffle(pool).slice(0, n)}; }
+function cardItem(w, useImg) {
+  return (box, next) => {
+    let shown = false; const x = imgOf(w); const im = useImg && x;
+    const draw = () => {
+      box.innerHTML = `<div class="fc">${im ? imgTag(x, "", "Œuvre à reconnaître") : `<span class="tiny mute">${w.n} · ${esc(w.p)}</span><span class="t">${esc(w.t)}</span>`}
+      ${shown ? `<div style="text-align:left">${im ? `<p class="t" style="font-size:22px;margin:0 0 6px">${esc(w.t)}</p>` : ""}<p style="margin:0 0 4px"><strong>${esc(w.a || "Anonyme")}</strong> · ${esc(w.d)}</p><p class="small" style="margin:0 0 4px">${esc(w.tech)}</p><p class="small" style="margin:0 0 4px">${esc(w.cons)}</p><p class="tiny mute" style="margin:0">${w.pts.map(esc).join(" · ")}</p></div>` : `<p class="mute small" style="margin:0">${im ? "Quelle est cette œuvre ? Artiste, date, lieu de conservation ?" : "Artiste, date, technique, lieu de conservation ? Réponds de tête."}</p>`}${lv(w.id)}</div>
+      ${shown ? `<div class="rate"><button data-r="0">À revoir</button><button data-r="1">Presque</button><button class="p" data-r="2">Je savais</button></div>` : `<button class="p wide" id="flip" style="margin-top:12px">Retourner la carte</button>`}`;
+      if (!shown) box.querySelector("#flip").onclick = () => { shown = true; draw(); };
+      else box.querySelectorAll("[data-r]").forEach(b => b.onclick = () => { rateCard(w.id, +b.dataset.r); next(+b.dataset.r === 2); });
+    };
+    draw();
+  };
+}
+
+/* ---------- QUESTIONS ---------- */
+const roman = n => { const m = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]; let s = ""; for (const [v, r] of m) while (n >= v) { s += r; n -= v; } return s; };
+const yr = y => y < 0 ? `${-y} av. J.-C.` : `${y}`;
+const sie = c => roman(c) + (c === 1 ? "er" : "e");
+const QN = ["1er", "2e", "3e", "4e"];
+const quart = y => { const c = Math.floor((y - 1) / 100) + 1, q = Math.ceil((y - (c - 1) * 100) / 25); return `${QN[q - 1]} quart du ${sie(c)} siècle`; };
+const opts = (good, pool) => shuffle([good, ...shuffle([...new Set(pool)].filter(x => x !== good)).slice(0, 3)]);
+const CATS = {
+  chrono: {n: "Chronologie", g: () => { const a = shuffle(EV).slice(0, 4); const old = a.reduce((m, x) => x[1] < m[1] ? x : m); return {q: "Lequel de ces événements est le plus ancien ?", o: shuffle(a.map(x => x[0])), a: old[0], x: a.slice().sort((p, q) => p[1] - q[1]).map(x => x[0] + " (" + yr(x[1]) + ")").join(" → ")}; }},
+  date: {n: "Dater un événement", g: () => { const L = EV.filter(x => x[1] > -5000); const e = R(L); return {q: `Quelle date pour : ${e[0]} ?`, o: opts(yr(e[1]), L.map(x => yr(x[1]))), a: yr(e[1])}; }},
+  civ: {n: "Sites et civilisations", g: () => { const s = R(SITES); return {q: `À quelle civilisation associer le site de ${s[0]} ?`, o: opts(s[1], SITES.map(x => x[1])), a: s[1]}; }},
+  pays: {n: "Sites et pays actuels", g: () => { const s = R(SITES); return {q: `Dans quel pays actuel se trouve le site de ${s[0]} ?`, o: opts(s[2], SITES.map(x => x[2])), a: s[2]}; }},
+  romain: {n: "Chiffres romains", g: () => { const y = 1000 + Math.floor(Math.random() * 1027); return {q: `Écris l'année ${y} en chiffres romains.`, input: true, a: roman(y)}; }},
+  quart: {n: "Quarts de siècle", g: () => { const y = Math.random() < .5 ? 100 + Math.floor(Math.random() * 1926) : R(EV.filter(e => e[1] > 99))[1]; const g = quart(y); const c = Math.floor((y - 1) / 100) + 1; const pool = [1, 2, 3, 4].flatMap(q => [c - 1, c, c + 1].filter(cc => cc >= 1).map(cc => `${QN[q - 1]} quart du ${sie(cc)} siècle`)); return {q: `À quel quart de siècle appartient l'année ${y} ?`, o: opts(g, pool), a: g}; }},
+  voc: {n: "Vocabulaire et plans", g: () => { const v = R(VOC); return Math.random() < .5 ? {q: `Que désigne le mot « ${v[0]} » ?`, o: opts(v[1], VOC.map(x => x[1])), a: v[1]} : {q: `Quel terme correspond à : ${v[1].toLowerCase()} ?`, o: opts(v[0], VOC.map(x => x[0])), a: v[0]}; }},
+  myth: {n: "Mythologie et Bible", g: () => { const m = R(MYTH); return {q: m[0] + " ?", o: opts(m[1], MYTH.map(x => x[1])), a: m[1]}; }},
+  art: {n: "Dates d'artistes", g: () => { const a = R(ART); return {q: `Quelles sont les dates de ${a[0]} ?`, o: opts(a[1], ART.map(x => x[1])), a: a[1]}; }},
+  oeuvre: {n: "Œuvres du programme", g: () => { const w = R(W); const k = Math.random(); if (k < .4) return {q: `Où est conservée l'œuvre « ${w.t} » ?`, o: opts(w.cons, W.map(x => x.cons)), a: w.cons}; if (k < .7) return {q: `De quand date « ${w.t} » ?`, o: opts(w.d, W.map(x => x.d)), a: w.d}; return {q: `Quelle est la technique de « ${w.t} » ?`, o: opts(w.tech, W.map(x => x.tech)), a: w.tech}; }}
+};
+function quizItem(q, onAnswer) {
+  return (box, next) => {
+    box.innerHTML = `<p class="small mute" style="margin:0 0 4px">${CATS[q.k] ? CATS[q.k].n : ""}</p><p style="font-size:19px;font-weight:600;margin:0">${esc(q.q)}</p>${q.input ? `<div class="row" style="margin-top:12px"><input id="qin" autocomplete="off" autocapitalize="characters" style="max-width:220px;text-transform:uppercase" aria-label="Ta réponse"><button class="p" id="qok">Valider</button></div>` : `<div class="opts">${q.o.map((o, i) => `<button data-i="${i}">${esc(o)}</button>`).join("")}</div>`}<div id="qfb" style="margin-top:12px"></div>`;
+    const done = (good, btn) => {
+      if (onAnswer) onAnswer(good);
+      if (q.k) { const s = S.quiz[q.k] || {ok: 0, n: 0}; s.n++; if (good) s.ok++; S.quiz[q.k] = s; save(); }
+      box.querySelectorAll(".opts button").forEach(b => { b.disabled = true; if (b.textContent === q.a) b.classList.add("good"); else if (b === btn) b.classList.add("bad"); });
+      const fb = box.querySelector("#qfb");
+      fb.innerHTML = `<p style="margin:0 0 10px;color:${good ? "var(--ok)" : "var(--ko)"}"><strong>${good ? "Juste !" : "Réponse : " + esc(q.a)}</strong></p>${q.x ? `<p class="small mute">${esc(q.x)}</p>` : ""}<button class="p wide" id="qnext">Suivante</button>`;
+      fb.querySelector("#qnext").onclick = () => next(good); fb.querySelector("#qnext").focus();
+    };
+    if (q.input) { const inp = box.querySelector("#qin"); box.querySelector("#qok").onclick = () => done(inp.value.trim().toUpperCase() === q.a); inp.addEventListener("keydown", e => { if (e.key === "Enter") box.querySelector("#qok").click(); }); inp.focus(); }
+    else box.querySelectorAll(".opts button").forEach(b => b.onclick = () => done(b.textContent === q.a, b));
+  };
+}
+function recoItem(w) {
+  const x = imgOf(w); const others = shuffle(W.filter(o => o !== w)).slice(0, 3);
+  const q = {q: "Quelle est cette œuvre ?", o: shuffle([w, ...others].map(o => o.t)), a: w.t, x: `${w.a ? w.a + ", " : ""}${w.d}, ${w.cons}`};
+  return (box, next) => { quizItem(q, good => rateCard(w.id, good ? 2 : 0))(box, next); box.insertAdjacentHTML("afterbegin", imgTag(x, "pic", "Œuvre à reconnaître") + (x.cmp ? `<p class="credit"><strong>Œuvre comparable</strong> (même type d'objet)</p>` : "")); };
+}
+
+/* lance une suite d'exercices dans la feuille plein écran */
+function runSeq(title, items, onEnd) {
+  const box = openSheet(title); let i = 0, ok = 0;
+  const step = () => {
+    if (i >= items.length) { setProg(1); onEnd(box, ok, items.length); return; }
+    setProg(i / items.length);
+    const div = document.createElement("div"); box.innerHTML = ""; box.appendChild(div);
+    items[i](div, good => { if (good) ok++; i++; step(); }); $("sheet").scrollTop = 0;
+  };
+  step();
+}
+
+/* ---------- SÉANCE DU JOUR ---------- */
+$("go-session").onclick = () => {
+  const w = WEEKS[weekIdx()];
+  const cards = dueCards(6).list.map(c => cardItem(c, Math.random() < .4));
+  const civCats = ["civ", "pays", "chrono", "date"];
+  const qs = Array.from({length: 5}, (_, j) => { const k = j < 2 ? R(civCats) : R(Object.keys(CATS)); return quizItem({k, ...CATS[k].g()}); });
+  const withImg = W.filter(x => imgOf(x)); const recos = shuffle(withImg).slice(0, 4).map(recoItem);
+  const head = (t, sub) => (box, next) => { box.innerHTML = `<div class="card soft" style="text-align:center;padding:28px 16px"><h2>${t}</h2><p class="mute">${sub}</p><button class="p big" id="go">C'est parti</button></div>`; box.querySelector("#go").onclick = () => next(false); };
+  const items = [head("1. Cartes mémoire", "6 œuvres à revoir · 7 minutes environ"), ...cards, head("2. Repères", "5 questions · 5 minutes"), ...qs, head("3. Reconnaître les œuvres", "4 images · 5 minutes"), ...recos];
+  runSeq("Séance du jour", items, (box) => {
+    S.days[iso(today())] = true; S.log.push({type: "seance", date: Date.now()}); save();
+    const st = streak();
+    box.innerHTML = `<div class="card soft" style="text-align:center;padding:28px 16px"><h2>Séance terminée ✓</h2><p>${st > 1 ? `${st} jours de suite. Bravo !` : "Bravo, à demain !"}</p><p class="small mute">Cette semaine (${esc(w.ph)}) : ${esc(weekTasks(weekIdx())[0])}</p><button class="p big" id="fin">Retour à l'accueil</button></div>`;
+    box.querySelector("#fin").onclick = () => closeSheet();
+  });
+  sheetClose = () => renderHome();
+};
+
+/* ---------- ŒUVRES ---------- */
+[P1, P2, P3].forEach(p => $("fper").insertAdjacentHTML("beforeend", `<option>${p}</option>`));
+const THEMES = [...new Set(W.flatMap(w => w.th))].sort((a, b) => a.localeCompare(b, "fr"));
+THEMES.forEach(t => $("fth").insertAdjacentHTML("beforeend", `<option>${esc(t)}</option>`));
+const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function renderWorks() {
+  const q = norm($("q").value), p = $("fper").value, t = $("fth").value;
+  const L = W.filter(w => (!p || w.p === p) && (!t || w.th.includes(t)) && (!q || norm([w.t, w.a, w.cons, w.d, w.tech].join(" ")).includes(q)));
+  $("works").innerHTML = L.map(w => { const x = imgOf(w); return `<button class="card w ${lvl(w.id) >= 3 ? "ok" : ""}" data-w="${w.id}"><div class="th">${x ? `<img src="${imgUrl(x.f)}" alt="" loading="lazy" onerror="this.remove()">` : "Pas d'image hors ligne"}</div><div class="tx"><span class="tiny mute">${w.n}</span><span class="n">${esc(w.t)}</span><span class="tiny mute">${esc(w.a || w.d)}</span>${lv(w.id)}</div></button>`; }).join("") || `<p class="mute">Aucune œuvre ne correspond.</p>`;
+  const m = W.filter(w => lvl(w.id) >= 3).length; $("mastery").textContent = `${m} œuvre${m > 1 ? "s" : ""} sur 33 bien sue${m > 1 ? "s" : ""}. Touche une œuvre pour ouvrir sa fiche.`;
+}
+["q", "fper", "fth"].forEach(i => $(i).addEventListener("input", renderWorks));
+const refOf = w => `${w.a ? esc(w.a) + ", " : ""}<u>${esc(w.t)}</u>, ${esc(w.d)}, ${esc(w.cons)}.`;
+function openWork(id) {
+  const w = W.find(x => x.id === id); if (!w) return; const x = imgOf(w);
+  const b = openSheet(w.n + " / 33", renderWorks);
+  b.innerHTML = `${x ? imgTag(x, "pic", w.t) + credit(x) : `<p class="small mute">Œuvre récente protégée par le droit d'auteur : pas d'image dans l'application. <a href="${searchLink(w)}" target="_blank" rel="noopener">Voir des photos (avec réseau)</a></p>`}
+  <p class="tiny mute" style="margin:0">${esc(w.p)}</p><h2>${esc(w.t)}</h2><p><strong>${esc(w.a || "Anonyme")}</strong> · ${esc(w.d)}</p>
+  <p class="small"><strong>Technique :</strong> ${esc(w.tech)}<br><strong>Conservation :</strong> ${esc(w.cons)}</p>
+  <p>${esc(w.ctx)}</p><h3>À retenir pour la composition</h3><ul>${w.pts.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
+  <p>${w.th.map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
+  <div class="ref"><strong>Référence à citer :</strong> ${refOf(w)}</div>
+  <p class="small mute" style="margin-top:12px">Niveau de mémorisation : ${lv(w.id)}</p>
+  <div class="stack"><button class="b" id="w-claude">Préparer pour Claude : approfondir cette œuvre</button><button class="p" id="w-close">Fermer</button></div>`;
+  b.querySelector("#w-close").onclick = () => closeSheet();
+  b.querySelector("#w-claude").onclick = () => sendToClaude(`Tu es professeur d'histoire de l'art et me prépares au concours d'entrée de l'École du Louvre (session 2027). Présente-moi en français, en 300 mots environ, l'œuvre suivante, qui est sur la liste officielle : ${w.a ? w.a + ", " : ""}${w.t}, ${w.d}, ${w.tech}, ${w.cons}.\nDonne : 1) une description précise de ce qu'on voit ; 2) le contexte de création (commanditaire, fonction) ; 3) trois idées d'arguments de composition qu'elle permet de soutenir ; 4) cinq questions pour vérifier que je la connais, avec les réponses à la fin. Si tu n'es pas sûr d'un fait, dis-le.`);
+}
+$("works").addEventListener("click", e => { const b = e.target.closest("[data-w]"); if (b) openWork(b.dataset.w); });
+function oMode(m) { ["list", "cards", "reco"].forEach(k => { $("m-" + k).classList.toggle("on", k === m); $("o-" + k).classList.toggle("hide", k !== m); }); if (m === "list") renderWorks(); if (m === "cards") drawCardsIntro(); if (m === "reco") drawRecoIntro(); }
+["list", "cards", "reco"].forEach(k => $("m-" + k).onclick = () => oMode(k));
+function drawCardsIntro() {
+  const d = dueCards(10);
+  $("o-cards").innerHTML = `<div class="card soft"><h3>Cartes mémoire</h3><p>${d.due ? `<strong>${plural(d.due, "carte")}</strong> à revoir aujourd'hui.` : "Tout est à jour : révision libre des cartes les plus fragiles."}</p><p class="small mute">Les cartes que tu connais reviennent de plus en plus tard (1, 2, 4, 8 puis 16 jours) : tu travailles surtout ce que tu ne sais pas encore.</p><div class="stack"><button class="p big" id="c-go">Réviser 10 cartes</button><button id="c-go-img">Réviser 10 cartes par l'image</button></div></div>`;
+  const go = img => runSeq("Cartes mémoire", dueCards(10).list.map(w => cardItem(w, img)), (box, ok, n) => { box.innerHTML = `<div class="card soft" style="text-align:center;padding:24px"><h2>${ok}/${n} sues</h2><p class="mute">Les autres reviendront dès demain.</p><button class="p big" id="fin">Terminer</button></div>`; box.querySelector("#fin").onclick = () => closeSheet(); });
+  $("c-go").onclick = () => { go(false); sheetClose = drawCardsIntro; }; $("c-go-img").onclick = () => { go(true); sheetClose = drawCardsIntro; };
+}
+function drawRecoIntro() {
+  const n = W.filter(w => imgOf(w)).length;
+  $("o-reco").innerHTML = `<div class="card soft"><h3>Reconnaître les œuvres</h3><p>Une image, quatre titres : retrouve la bonne œuvre. Le jour J, tu dois citer les œuvres précisément et les décrire de mémoire : il faut les avoir en tête.</p><p class="small mute">${n} œuvres ont une image ; pour les autres, travaille avec les fiches.</p><button class="p big" id="r-go">Lancer 10 images</button></div>`;
+  $("r-go").onclick = () => { runSeq("Reconnaître", shuffle(W.filter(w => imgOf(w))).slice(0, 10).map(recoItem), (box, ok, n) => { box.innerHTML = `<div class="card soft" style="text-align:center;padding:24px"><h2>${ok}/${n}</h2><p class="mute">${ok >= 8 ? "Excellent œil !" : "Revois les fiches des œuvres manquées."}</p><button class="p big" id="fin">Terminer</button></div>`; box.querySelector("#fin").onclick = () => closeSheet(); }); };
+}
+
+/* ---------- REPÈRES ---------- */
+let sel = new Set(Object.keys(CATS));
+$("cats").innerHTML = Object.entries(CATS).map(([k, c]) => `<label><input type="checkbox" value="${k}" checked><span>${c.n}</span></label>`).join("");
+$("cats").addEventListener("change", e => { e.target.checked ? sel.add(e.target.value) : sel.delete(e.target.value); });
+function drawQIntro() { $("qzone").innerHTML = `<h3>Série de 10 questions</h3><p class="small mute">Les questions changent à chaque série. Choisis les thèmes plus bas si tu veux cibler.</p><button class="p big" id="qstart">Lancer 10 questions</button>`; $("qstart").onclick = startQuiz; }
+function startQuiz() {
+  if (!sel.size) { toast("Coche au moins une série."); return; }
+  const ks = [...sel];
+  runSeq("Repères", Array.from({length: 10}, () => { const k = R(ks); return quizItem({k, ...CATS[k].g()}); }), (box, ok) => {
+    S.log.push({type: "quiz", date: Date.now(), score: ok}); save(); renderScore();
+    box.innerHTML = `<div class="card soft" style="text-align:center;padding:24px"><h2>${ok}/10</h2><p>${ok >= 8 ? "Très bien, tu tiens tes repères." : ok >= 5 ? "Correct : revois la frise et les sites manqués." : "À retravailler : relis la frise et refais une série demain."}</p><div class="stack"><button class="p big" id="again">Nouvelle série</button><button id="fin">Terminer</button></div></div>`;
+    box.querySelector("#again").onclick = startQuiz; box.querySelector("#fin").onclick = () => closeSheet();
+  });
+}
+function renderScore() { $("qscore").innerHTML = Object.entries(CATS).map(([k, c]) => { const s = S.quiz[k]; const p = s && s.n ? Math.round(s.ok / s.n * 100) : 0; return `<div class="r"><span>${c.n}</span><div class="t"><i style="width:${p}%"></i></div><span class="tiny mute">${s && s.n ? p + " %" : "–"}</span></div>`; }).join(""); }
+$("tl").innerHTML = EV.map(e => `<div class="e"><b>${yr(e[1])}</b><span>${esc(e[0])}</span></div>`).join("");
+
+/* ---------- CHRONOMÈTRES ---------- */
+const IV = {};
+function timer(el, key, min) {
+  const box = $(el);
+  box.innerHTML = `<span class="clk" id="${key}-c"></span><button id="${key}-go" class="p">Démarrer</button><button id="${key}-rs">Remettre à zéro</button>`;
+  const T = () => S.timers[key] || (S.timers[key] = {left: min * 60000, end: 0});
+  const tick = () => { const t = T(); const left = t.end ? Math.max(0, t.end - Date.now()) : t.left; const m = Math.floor(left / 60000), s = Math.floor(left % 60000 / 1000);
+    $(key + "-c").textContent = `${m}:${String(s).padStart(2, "0")}`; $(key + "-go").textContent = t.end ? "Pause" : left < min * 60000 ? "Reprendre" : "Démarrer";
+    if (t.end && left === 0) { t.left = 0; t.end = 0; save(); $(key + "-c").textContent = "Terminé"; if (navigator.vibrate) navigator.vibrate([300, 150, 300]); toast("Temps écoulé !"); } };
+  $(key + "-go").onclick = () => { const t = T(); if (t.end) { t.left = Math.max(0, t.end - Date.now()); t.end = 0; } else if (t.left > 0) t.end = Date.now() + t.left; save(); tick(); };
+  $(key + "-rs").onclick = () => { S.timers[key] = {left: min * 60000, end: 0}; save(); tick(); };
+  clearInterval(IV[key]); IV[key] = setInterval(tick, 1000); tick();
+}
+
+/* ---------- GRILLES D'AUTOCORRECTION ---------- */
+function gridHtml(G, store, pre) {
+  const tot = G.reduce((a, g) => a + g[2], 0);
+  return `<div class="grid2">${G.map((g, i) => `<div class="r"><div><strong>${esc(g[0])}</strong><br><span class="tiny mute">${esc(g[1])}</span></div><select data-g="${pre}" data-i="${i}" aria-label="${esc(g[0])}"><option value="">–</option>${Array.from({length: g[2] + 1}, (_, v) => `<option ${store[i] === v ? "selected" : ""}>${v}</option>`).join("")}</select></div>`).join("")}
+  <div class="r"><div><strong>Plus de 20 fautes d'orthographe ?</strong><br><span class="tiny mute">Malus de 5 points</span></div><select data-g="${pre}" data-i="f"><option value="0" ${store.f ? "" : "selected"}>Non</option><option value="1" ${store.f ? "selected" : ""}>Oui</option></select></div></div>
+  <p style="margin:10px 0 0">Ta note estimée : <span class="total" id="${pre}-tot">${gridTotal(G, store)}</span> / ${tot}</p>`;
+}
+function gridTotal(G, st) { let n = 0, any = false; G.forEach((g, i) => { if (typeof st[i] === "number") { n += st[i]; any = true; } }); if (!any) return "–"; return Math.max(0, n - (st.f ? 5 : 0)); }
+document.addEventListener("change", e => { const g = e.target.dataset && e.target.dataset.g; if (!g) return; const [store, G] = g === "d" ? [S.desc.grid, GRID_DESC] : g === "c" ? [S.comp.grid, GRID_COMP] : g === "bd" ? [S.mock.g2, GRID_DESC] : [S.mock.g3, GRID_COMP]; const i = e.target.dataset.i; if (i === "f") store.f = e.target.value === "1"; else store[i] = e.target.value === "" ? undefined : +e.target.value; save(); $(g + "-tot").textContent = gridTotal(G, store); });
+
+/* ---------- ENVOYER À CLAUDE (texte prêt à coller) ---------- */
+async function sendToClaude(text, file) {
+  let copied = false;
+  try { await navigator.clipboard.writeText(text); copied = true; } catch (e) {}
+  const b = openSheet("Préparer pour Claude");
+  b.innerHTML = `<div class="card soft"><p><strong>${copied ? "Le texte est copié." : "Copie le texte ci-dessous."}</strong></p><ol class="small" style="padding-left:18px"><li>Ouvre l'application Claude (version gratuite suffisante).</li><li>Appuie longuement dans la zone de message, puis « Coller ».</li>${file ? "<li>Ajoute la photo de l'œuvre avec le bouton +.</li>" : ""}<li>Envoie : la correction arrive en une minute.</li></ol><p class="small mute">Pas de réseau en ce moment ? Garde ta copie enregistrée dans le carnet, et recommence quand tu auras du réseau.</p></div>
+  <div class="stack">${navigator.share ? `<button class="p big" id="sh-share">Partager vers Claude</button>` : ""}<button id="sh-copy">Copier à nouveau</button></div>
+  <label class="f">Le texte préparé</label><textarea readonly style="min-height:220px;font-size:14px">${esc(text)}</textarea>`;
+  const sh = b.querySelector("#sh-share");
+  if (sh) sh.onclick = async () => { const data = {text}; if (file && navigator.canShare && navigator.canShare({files: [file]})) data.files = [file]; try { await navigator.share(data); } catch (e) {} };
+  b.querySelector("#sh-copy").onclick = async () => { try { await navigator.clipboard.writeText(text); toast("Copié !"); } catch (e) { b.querySelector("textarea").select(); document.execCommand("copy"); toast("Copié !"); } };
+}
+const descPrompt = (txt, ref) => `Tu es correcteur du concours d'entrée de l'École du Louvre, exercice 2 : description d'une œuvre d'art reproduite en couleurs (40 minutes, noté sur 20). Critères officiels : acuité du regard, précision du vocabulaire, structure de la description, qualité de l'expression écrite. Le candidat ne doit pas interpréter, analyser le style ni replacer l'œuvre dans son contexte. Malus de 5 points au-delà de 20 fautes d'orthographe.
+${ref ? "L'œuvre décrite : " + ref + ". Je joins sa photo si je peux : vérifie ce que j'ai vu ou oublié." : "Je joins la photo de l'œuvre : vérifie ce que j'ai vu ou oublié."}
+Réponds en français avec : 1) une note estimée sur 20 ; 2) trois points forts ; 3) les oublis ou erreurs d'observation ; 4) le vocabulaire imprécis à remplacer, avec le mot juste ; 5) les fautes d'orthographe (nombre approximatif et exemples corrigés) ; 6) un conseil prioritaire pour la prochaine fois. Sois exigeant et bienveillant.
+
+Ma copie :
+"""${txt}"""`;
+const compPrompt = (s, ws, ana, prob, plan, txt) => `Tu es correcteur du concours d'entrée de l'École du Louvre, exercice 3 : composition d'histoire de l'art (2 heures, notée sur 40). Attendus officiels : introduction (présentation du sujet, enjeux, annonce du plan), plusieurs parties articulées, exemples référencés (titre souligné, date, lieu de conservation), au moins quatre œuvres de la liste au programme 2027 citées et analysées, conclusion, correction de la langue. Le jury 2025 a regretté les plans binaires oui/non et les réflexions superficielles sur les termes du sujet, et préfère des exemples peu nombreux mais développés à une énumération.
+
+Sujet : « ${s} »
+Œuvres de la liste que j'ai choisies : ${ws.length ? ws.join(" ; ") : "aucune"}
+Analyse des termes : """${ana}"""
+Problématique : """${prob}"""
+Plan : """${plan}"""
+Rédaction : """${txt}"""
+
+Réponds en français : 1) appréciation générale et note estimée sur 40 si la copie est complète, sinon évaluation de ce qui est fourni ; 2) qualité de l'analyse des termes et de la problématique ; 3) solidité du plan et progression ; 4) pertinence de chaque œuvre choisie et une ou deux œuvres de la liste qui auraient mieux servi ; 5) langue et fautes relevées ; 6) une proposition de plan amélioré en trois parties. Sois exigeant et bienveillant.`;
+
+/* ---------- DESCRIPTION ---------- */
+$("voc").innerHTML = VOC.slice(19).concat(VOC2).map(v => `<p><strong>${esc(v[0])}</strong> : ${esc(v[1])}</p>`).join("");
+$("m-desc").textContent = MODEL_DESC; $("m-intro").textContent = MODEL_INTRO;
+let picBlob = null;
+const POOL = () => [...DPOOL.map(d => ({...d, src: "pool"})), ...W.filter(w => imgOf(w) && !imgOf(w).cmp).map(w => ({...imgOf(w), t: `${w.a ? w.a + ", " : ""}${w.t}, ${w.d}, ${w.cons}`, src: "liste"}))];
+function drawPick() {
+  const p = S.desc.pick, box = $("d-pic");
+  if (picBlob) { box.innerHTML = `<img class="pic" src="${URL.createObjectURL(picBlob)}" alt="Œuvre à décrire">`; return; }
+  if (!p) { box.innerHTML = `<p class="small mute" style="margin:0">Tire une œuvre au hasard (le jour J, tu ne sauras pas laquelle tombera), ou prends en photo une reproduction.</p>`; return; }
+  box.innerHTML = imgTag(p, "pic", "Œuvre à décrire") + `<details style="margin-top:8px"><summary class="small">Voir de quelle œuvre il s'agit (après avoir écrit)</summary><p class="small" style="margin:6px 0 0">${esc(p.t)}</p>${credit(p)}</details>`;
+}
+$("d-draw").onclick = () => { picBlob = null; const L = POOL(); let p = R(L); if (S.desc.pick && L.length > 1) while (p.f === S.desc.pick.f) p = R(L); S.desc.pick = p; save(); drawPick(); };
+$("d-file").addEventListener("change", e => { const f = e.target.files && e.target.files[0]; if (!f) return; picBlob = f; S.desc.pick = null; save(); drawPick(); });
+$("d-text").value = S.desc.text || "";
+const dc = () => { const n = words($("d-text").value); $("d-count").textContent = plural(n, "mot") + (n ? " · vise 400 à 700 mots en 40 minutes" : ""); };
+$("d-text").addEventListener("input", () => { S.desc.text = $("d-text").value; dc(); save(); });
+$("d-grid").innerHTML = gridHtml(GRID_DESC, S.desc.grid, "d");
+$("d-claude").onclick = () => { const t = $("d-text").value.trim(); if (words(t) < 40) { toast("Écris au moins quelques paragraphes d'abord."); return; } sendToClaude(descPrompt(t, S.desc.pick ? S.desc.pick.t : ""), picBlob); };
+$("d-save").onclick = () => { const t = $("d-text").value.trim(); if (!t) { toast("Rien à enregistrer pour l'instant."); return; } S.log.push({type: "desc", date: Date.now(), words: words(t), text: t.slice(0, 6000), oeuvre: S.desc.pick ? S.desc.pick.t : "Photo personnelle", note: gridTotal(GRID_DESC, S.desc.grid)}); save(); renderCarnet(); toast("Enregistrée dans ton carnet."); };
+$("d-new").onclick = () => { if ($("d-text").value.trim() && !confirm("Effacer la description en cours ? Pense à l'enregistrer dans le carnet d'abord.")) return; S.desc = {text: "", pick: null, grid: {}}; picBlob = null; $("d-text").value = ""; S.timers.desc = {left: 2400000, end: 0}; save(); dc(); drawPick(); $("d-grid").innerHTML = gridHtml(GRID_DESC, S.desc.grid, "d"); timer("t-desc", "desc", 40); };
+
+/* ---------- COMPOSITION ---------- */
+const C = () => S.comp;
+function drawSujet() {
+  const s = SUJ[C().sujet % SUJ.length];
+  $("sujet").textContent = "« " + s[0] + " »"; $("sjlab").textContent = s[1] === "Entraînement" ? "Sujet d'entraînement" : s[1];
+  $("c-works").innerHTML = W.map(w => { const sug = w.th.some(t => s[2].includes(t)); return `<label class="${sug ? "sug" : ""}"><input type="checkbox" value="${w.id}" ${C().works.includes(w.id) ? "checked" : ""}><span>${w.n}. ${esc(w.t)}</span></label>`; }).join(""); cn();
+}
+const cn = () => { const n = C().works.length; $("c-n").textContent = `(${n} cochée${n > 1 ? "s" : ""}${n < 4 ? ", il en faut au moins 4" : ""})`; $("c-count").textContent = plural(words($("c-txt").value), "mot"); };
+const CF = [["c-ana", "ana"], ["c-prob", "prob"], ["c-plan", "plan"], ["c-txt", "txt"]];
+CF.forEach(([i, k]) => { $(i).value = C()[k] || ""; $(i).addEventListener("input", () => { C()[k] = $(i).value; cn(); save(); }); });
+$("c-works").addEventListener("change", e => { const v = e.target.value; C().works = e.target.checked ? [...new Set([...C().works, v])] : C().works.filter(x => x !== v); cn(); save(); });
+$("sjnew").onclick = () => { C().sujet = (C().sujet + 1 + Math.floor(Math.random() * (SUJ.length - 1))) % SUJ.length; save(); drawSujet(); };
+const worksRef = ids => ids.map(id => W.find(w => w.id === id)).filter(Boolean).map(w => `${w.a ? w.a + ", " : ""}${w.t}, ${w.d}, ${w.cons}`);
+$("c-grid").innerHTML = gridHtml(GRID_COMP, S.comp.grid, "c");
+$("c-claude").onclick = () => { const c = C(); if (!(c.prob + c.plan + c.txt).trim()) { toast("Rédige au moins une problématique et un plan."); return; } sendToClaude(compPrompt(SUJ[c.sujet % SUJ.length][0], worksRef(c.works), c.ana, c.prob, c.plan, c.txt)); };
+$("c-save").onclick = () => { const c = C(); if (!(c.prob + c.plan + c.txt).trim()) { toast("Rien à enregistrer pour l'instant."); return; } S.log.push({type: "comp", date: Date.now(), sujet: SUJ[c.sujet % SUJ.length][0], n: c.works.length, prob: c.prob.slice(0, 1000), plan: c.plan.slice(0, 3000), text: c.txt.slice(0, 8000), note: gridTotal(GRID_COMP, c.grid)}); save(); renderCarnet(); toast("Enregistrée dans ton carnet."); };
+$("c-new").onclick = () => { if ((C().prob + C().plan + C().txt).trim() && !confirm("Effacer la copie en cours ? Pense à l'enregistrer dans le carnet d'abord.")) return; Object.assign(S.comp, {ana: "", prob: "", plan: "", txt: "", works: [], grid: {}}); CF.forEach(([i]) => $(i).value = ""); S.timers.comp = {left: 7200000, end: 0}; save(); drawSujet(); $("c-grid").innerHTML = gridHtml(GRID_COMP, S.comp.grid, "c"); timer("t-comp", "comp", 120); };
+
+/* ---------- CONCOURS BLANC (3 h) ---------- */
+function newMock() {
+  const ks = Object.keys(CATS);
+  const qs = Array.from({length: 20}, () => { const k = R(ks); const q = CATS[k].g(); return {k, ...q}; });
+  const L = POOL(); const pic = R(L);
+  return {start: 0, tab: 1, qs, ans: {}, pic, t2: "", sj: Math.floor(Math.random() * SUJ.length), ana: "", prob: "", plan: "", t3: "", works: [], g2: {}, g3: {}, done: false};
+}
+function renderBlanc() {
+  const m = S.mock; const box = $("x-blanc");
+  if (!m) { box.innerHTML = `<div class="card soft"><h3>Concours blanc</h3><p>Les trois exercices en 3 heures, comme le samedi 17 avril : 20 questions de repères, une description, une composition. Fais-le d'une traite, téléphone en mode avion, idéalement un jour à 13 h.</p><button class="p big" id="b-new">Préparer un concours blanc</button></div>${mockHistory()}`; $("b-new").onclick = () => { S.mock = newMock(); save(); renderBlanc(); }; return; }
+  if (!m.start) { box.innerHTML = `<div class="card soft"><h3>Prêt ?</h3><p>Le chronomètre de 3 heures démarrera dès que tu appuies. Tu pourras passer d'un exercice à l'autre comme le jour J.</p><p class="small mute">Conseil : environ 20 min pour les repères, 40 min pour la description, 2 h pour la composition.</p><div class="stack"><button class="p big" id="b-start">Commencer (3 h)</button><button id="b-cancel">Annuler</button></div></div>`; $("b-start").onclick = () => { m.start = Date.now(); save(); renderBlanc(); }; $("b-cancel").onclick = () => { S.mock = null; save(); renderBlanc(); }; return; }
+  const left = Math.max(0, m.start + 3 * 3600000 - Date.now());
+  const ex1 = m.qs.filter((q, i) => m.ans[i] === q.a).length;
+  if (m.done) {
+    const n2 = gridTotal(GRID_DESC, m.g2), n3 = gridTotal(GRID_COMP, m.g3);
+    const tot = ex1 + (typeof n2 === "number" ? n2 : 0) + (typeof n3 === "number" ? n3 : 0);
+    box.innerHTML = `<div class="card soft"><h3>Résultat</h3><p>Repères : <strong>${ex1}/20</strong> (corrigé automatiquement)</p><p class="small mute">Corrige maintenant la description et la composition avec les grilles, puis fais-les relire par Claude.</p></div>
+    <div class="card"><h3>Description</h3><div id="bd-grid">${gridHtml(GRID_DESC, m.g2, "bd")}</div><button class="b wide" id="b-c2" style="margin-top:10px">Préparer pour Claude</button></div>
+    <div class="card"><h3>Composition</h3><div>${gridHtml(GRID_COMP, m.g3, "bc")}</div><button class="b wide" id="b-c3" style="margin-top:10px">Préparer pour Claude</button></div>
+    <div class="card soft"><p>Note estimée : <span class="total">${tot}</span> / 80</p><div class="stack"><button class="p big" id="b-save">Enregistrer et terminer</button></div></div>`;
+    $("b-c2").onclick = () => sendToClaude(descPrompt(m.t2 || "(vide)", m.pic.t));
+    $("b-c3").onclick = () => sendToClaude(compPrompt(SUJ[m.sj][0], worksRef(m.works), m.ana, m.prob, m.plan, m.t3));
+    $("b-save").onclick = () => { const a = gridTotal(GRID_DESC, m.g2), b = gridTotal(GRID_COMP, m.g3); S.log.push({type: "blanc", date: Date.now(), ex1, ex2: a, ex3: b, sujet: SUJ[m.sj][0], total: ex1 + (+a || 0) + (+b || 0), text: m.t3.slice(0, 8000)}); S.mock = null; save(); renderBlanc(); renderCarnet(); toast("Concours blanc enregistré dans le carnet."); };
+    document.querySelectorAll("#x-blanc select").forEach(s => s.addEventListener("change", () => setTimeout(renderBlanc, 0)));
+    return;
+  }
+  const hh = Math.floor(left / 3600000), mm = Math.floor(left % 3600000 / 60000);
+  box.innerHTML = `<div class="card soft"><div class="row" style="justify-content:space-between"><span class="total" id="b-clk">${hh} h ${String(mm).padStart(2, "0")}</span><button class="p" id="b-end">J'ai fini</button></div><p class="tiny mute" style="margin:4px 0 0">Temps restant sur 3 heures</p></div>
+  <div class="seg"><button data-t="1" class="${m.tab === 1 ? "on" : ""}">1 · Repères</button><button data-t="2" class="${m.tab === 2 ? "on" : ""}">2 · Description</button><button data-t="3" class="${m.tab === 3 ? "on" : ""}">3 · Composition</button></div><div id="b-body"></div>`;
+  box.querySelectorAll("[data-t]").forEach(b => b.onclick = () => { m.tab = +b.dataset.t; save(); renderBlanc(); });
+  $("b-end").onclick = () => { if (confirm("Terminer le concours blanc et passer à la correction ?")) { m.done = true; save(); renderBlanc(); } };
+  const bb = $("b-body");
+  if (m.tab === 1) {
+    bb.innerHTML = m.qs.map((q, i) => `<div class="card"><p class="small mute" style="margin:0">${i + 1}/20 · ${CATS[q.k].n}</p><p style="font-weight:600;margin:4px 0 8px">${esc(q.q)}</p>${q.input ? `<input data-b="${i}" value="${esc(m.ans[i] || "")}" style="text-transform:uppercase" autocapitalize="characters">` : `<select data-b="${i}"><option value="">Choisir…</option>${q.o.map(o => `<option ${m.ans[i] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`}</div>`).join("");
+    bb.querySelectorAll("[data-b]").forEach(el => el.addEventListener("change", () => { m.ans[el.dataset.b] = el.tagName === "INPUT" ? el.value.trim().toUpperCase() : el.value; save(); }));
+  } else if (m.tab === 2) {
+    bb.innerHTML = `<div class="card">${imgTag(m.pic, "pic", "Œuvre à décrire")}<p class="tiny mute">Décris cette œuvre (environ 40 minutes).</p><textarea id="b-t2" style="min-height:320px">${esc(m.t2)}</textarea><p class="small mute" id="b-w2"></p></div>`;
+    const t = $("b-t2"), w = () => $("b-w2").textContent = plural(words(t.value), "mot"); w(); t.addEventListener("input", () => { m.t2 = t.value; w(); save(); });
+  } else {
+    const s = SUJ[m.sj];
+    bb.innerHTML = `<div class="card"><div class="sujet">« ${esc(s[0])} »</div>
+    <label class="f" for="b-ana">Analyse des termes</label><textarea id="b-ana" style="min-height:90px">${esc(m.ana)}</textarea>
+    <label class="f" for="b-prob">Problématique</label><textarea id="b-prob" style="min-height:70px">${esc(m.prob)}</textarea>
+    <label class="f" for="b-plan">Plan</label><textarea id="b-plan" style="min-height:140px">${esc(m.plan)}</textarea>
+    <label class="f">Œuvres de la liste</label><div class="pick" id="b-works">${W.map(w => `<label><input type="checkbox" value="${w.id}" ${m.works.includes(w.id) ? "checked" : ""}><span>${w.n}. ${esc(w.t)}</span></label>`).join("")}</div>
+    <label class="f" for="b-t3">Rédaction</label><textarea id="b-t3" style="min-height:360px">${esc(m.t3)}</textarea><p class="small mute" id="b-w3"></p></div>`;
+    const w = () => $("b-w3").textContent = plural(words(m.t3), "mot"); w();
+    [["b-ana", "ana"], ["b-prob", "prob"], ["b-plan", "plan"], ["b-t3", "t3"]].forEach(([i, k]) => $(i).addEventListener("input", () => { m[k] = $(i).value; if (k === "t3") w(); save(); }));
+    $("b-works").addEventListener("change", e => { const v = e.target.value; m.works = e.target.checked ? [...new Set([...m.works, v])] : m.works.filter(x => x !== v); save(); });
+  }
+}
+function mockHistory() { const L = S.log.filter(l => l.type === "blanc"); return L.length ? `<div class="card"><h3>Tes concours blancs</h3>${L.slice().reverse().map(l => `<p class="small">${new Date(l.date).toLocaleDateString("fr-FR", {day: "numeric", month: "short"})} · <strong>${l.total}/80</strong> (repères ${l.ex1}/20, description ${l.ex2}/20, composition ${l.ex3}/40)</p>`).join("")}</div>` : ""; }
+setInterval(() => { const m = S.mock; if (m && m.start && !m.done && $("b-clk")) { const left = Math.max(0, m.start + 3 * 3600000 - Date.now()); $("b-clk").textContent = `${Math.floor(left / 3600000)} h ${String(Math.floor(left % 3600000 / 60000)).padStart(2, "0")}`; if (!left) { m.done = true; save(); renderBlanc(); toast("Les 3 heures sont écoulées : place à la correction."); } } }, 15000);
+
+function eMode(k) { ["desc", "comp", "blanc"].forEach(x => { $("e-" + x).classList.toggle("on", x === k); $("x-" + x).classList.toggle("hide", x !== k); }); if (k === "blanc") renderBlanc(); }
+["desc", "comp", "blanc"].forEach(k => $("e-" + k).onclick = () => eMode(k));
+
+/* ---------- CARNET ---------- */
+function renderCarnet() {
+  const L = S.log.filter(l => ["desc", "comp", "blanc"].includes(l.type)).slice(-15).reverse();
+  const label = {desc: "Description", comp: "Composition", blanc: "Concours blanc"};
+  $("carnet").innerHTML = L.length ? L.map(l => `<div class="e"><strong>${label[l.type]}</strong> · <span class="tiny mute">${new Date(l.date).toLocaleDateString("fr-FR", {day: "numeric", month: "short"})}</span><br><span class="small">${l.type === "desc" ? esc(l.oeuvre || "") + " · " + l.words + " mots" : l.type === "comp" ? esc(l.sujet) + " · " + l.n + " œuvres" : esc(l.sujet) + " · " + l.total + "/80"}${l.note !== undefined && l.note !== "–" ? " · note estimée " + l.note : ""}</span>${l.text ? `<details><summary class="small">Relire</summary><div class="model small">${esc(l.text)}</div></details>` : ""}</div>`).join("") : `<p class="mute small">Tes descriptions, compositions et concours blancs enregistrés apparaîtront ici.</p>`;
+}
+
+/* ---------- SAUVEGARDE / INSTALLATION ---------- */
+$("export").onclick = () => { const blob = new Blob([JSON.stringify(S)], {type: "application/json"}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `prepa-louvre-${iso(today())}.json`; a.click(); toast("Copie enregistrée dans tes téléchargements."); };
+$("import").addEventListener("change", async e => { const f = e.target.files && e.target.files[0]; if (!f) return; try { const d = JSON.parse(await f.text()); if (!d || typeof d !== "object" || !d.cards) throw 0; if (!confirm("Remplacer ta progression actuelle par cette copie ?")) return; S = Object.assign(JSON.parse(JSON.stringify(BASE)), d); save(); location.reload(); } catch (err) { toast("Ce fichier n'est pas une copie de l'application."); } });
+$("reset").onclick = () => { if (confirm("Tout effacer ? Ta progression sera perdue (sauf si tu as enregistré une copie).") && confirm("Vraiment tout effacer ?")) { localStorage.removeItem(KEY); location.reload(); } };
+let deferred = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("install").classList.remove("hide"); });
+$("install").onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $("install").classList.add("hide"); };
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  navigator.serviceWorker.register("sw.js").then(() => setTimeout(() => cacheImages(false), 1500)).catch(() => {});
+  let reloaded = false; navigator.serviceWorker.addEventListener("controllerchange", () => { if (reloaded || !S.updated) return; reloaded = true; toast("Application mise à jour."); });
+}
+
+/* ---------- DÉMARRAGE ---------- */
+renderScore(); drawQIntro(); drawSujet(); dc(); drawPick(); renderCarnet();
+timer("t-desc", "desc", 40); timer("t-comp", "comp", 120);
+if (S.mock && S.mock.start && !S.mock.done) { location.hash = "#epreuves"; eMode("blanc"); }
+route();
+}
