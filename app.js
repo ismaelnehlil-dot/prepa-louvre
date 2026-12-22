@@ -26,7 +26,7 @@ const net = () => { $("net").textContent = navigator.onLine ? "" : "Hors ligne �
 addEventListener("online", () => { net(); cacheImages(false); }); addEventListener("offline", net); net();
 
 /* ---------- NAVIGATION ---------- */
-const VIEWS = {jour: "Aujourd'hui", oeuvres: "Les 33 œuvres", reperes: "Repères", epreuves: "Épreuves", planning: "Planning"};
+const VIEWS = {jour: "Aujourd'hui", oeuvres: "Les 33 œuvres", reperes: "Repères", epreuves: "Épreuves", planning: "Planning", livre: "Livre"};
 function route() {
   const v = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "jour";
   Object.keys(VIEWS).forEach(x => $("v-" + x).classList.toggle("hide", x !== v));
@@ -35,6 +35,7 @@ function route() {
   if (v === "jour") renderHome();
   if (v === "planning") renderPlan();
   if (v === "oeuvres") renderWorks();
+  if (v === "livre" && window.renderLivre) window.renderLivre();
   window.scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
@@ -48,9 +49,9 @@ addEventListener("popstate", () => closeSheet(true));
 const setProg = p => { $("sh-p").classList.remove("hide"); $("sh-p").firstChild.style.width = Math.round(p * 100) + "%"; };
 
 /* ---------- IMAGES ---------- */
-const imgOf = w => IMG[w.id];
+const imgOf = w => IMG[w.id] || (window.PRIV_IMG && window.PRIV_IMG[w.id]);
 function imgTag(x, cls = "pic", alt = "") { return x ? `<img class="${cls}" src="${imgUrl(x.f)}" alt="${esc(alt)}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('p'),{className:'small mute',textContent:'Image indisponible hors ligne : ouvre l\\'application une fois avec du réseau.'}))">` : ""; }
-const credit = x => x ? `<p class="credit">${x.cmp ? "<strong>Œuvre comparable, pas celle du programme.</strong> " : ""}Photo : <a href="${imgPage(x.f)}" target="_blank" rel="noopener">Wikimedia Commons</a>, ${esc(x.l)}</p>` : "";
+const credit = x => x ? `<p class="credit">${x.cmp ? "<strong>Œuvre comparable, pas celle du programme.</strong> " : ""}${x.priv ? "Image protégée, réservée à tes révisions (ne pas la diffuser). " : ""}Photo : ${x.src ? `<a href="${esc(x.src)}" target="_blank" rel="noopener">${esc(x.who || "source")}</a>` : esc(x.who || "")}${x.src || x.who ? ", " : ""}${x.src || x.priv ? esc(x.l || "") : `<a href="${imgPage(x.f)}" target="_blank" rel="noopener">Wikimedia Commons</a>, ${esc(x.l)}`}</p>` : "";
 const searchLink = w => `https://www.google.com/search?tbm=isch&q=${encodeURIComponent((w.a ? w.a + " " : "") + w.t + " " + w.cons.split(",")[0])}`;
 async function cacheImages(manual) {
   if (!("caches" in window) || !navigator.onLine) { if (manual) toast("Il faut du réseau pour télécharger les images."); return; }
@@ -238,9 +239,9 @@ const refOf = w => `${w.a ? esc(w.a) + ", " : ""}<u>${esc(w.t)}</u>, ${esc(w.d)}
 function openWork(id) {
   const w = W.find(x => x.id === id); if (!w) return; const x = imgOf(w);
   const b = openSheet(w.n + " / 33", renderWorks);
-  b.innerHTML = `${x ? imgTag(x, "pic", w.t) + credit(x) : `<p class="small mute">Œuvre récente protégée par le droit d'auteur : pas d'image dans l'application. <a href="${searchLink(w)}" target="_blank" rel="noopener">Voir des photos (avec réseau)</a></p>`}
+  b.innerHTML = `${x ? imgTag(x, "pic", w.t) + credit(x) : `<p class="small mute">Œuvre récente protégée par le droit d'auteur : son image est réservée à l'espace privé. Ouvre l'onglet « Livre » avec le mot de passe pour la voir ici. <a href="${searchLink(w)}" target="_blank" rel="noopener">Voir des photos (avec réseau)</a></p>`}
   <p class="tiny mute" style="margin:0">${esc(w.p)}</p><h2>${esc(w.t)}</h2><p><strong>${esc(w.a || "Anonyme")}</strong> · ${esc(w.d)}</p>
-  <p class="small"><strong>Technique :</strong> ${esc(w.tech)}<br><strong>Conservation :</strong> ${esc(w.cons)}</p>
+  <p class="small"><strong>Technique :</strong> ${esc(w.tech)}${DIM[w.id] ? `<br><strong>Dimensions :</strong> ${esc(DIM[w.id])}` : ""}<br><strong>Conservation :</strong> ${esc(w.cons)}</p>
   <p>${esc(w.ctx)}</p><h3>À retenir pour la composition</h3><ul>${w.pts.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
   <p>${w.th.map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
   <div class="ref"><strong>Référence à citer :</strong> ${refOf(w)}</div>
