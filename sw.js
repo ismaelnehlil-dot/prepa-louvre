@@ -1,5 +1,5 @@
 /* Hors ligne : l'application et les images restent dans le téléphone */
-const SHELL = "edl-shell-v4", IMGC = "edl-img-v1";
+const SHELL = "edl-shell-v5", IMGC = "edl-img-v1";
 const FILES = ["./", "index.html", "app.js", "livre.js", "data.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "img/w17.jpg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, {cache: "reload"})))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== IMGC).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -11,6 +11,10 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (u.origin !== location.origin) return;
+  if (u.pathname.endsWith(".enc.json")) { /* contenu privé : réseau d'abord, copie en secours hors ligne */
+    e.respondWith(caches.open(SHELL).then(c => fetch(r).then(res => { if (res.ok) c.put(r, res.clone()); return res; }).catch(async () => (await c.match(r, {ignoreSearch: true})) || Response.error())));
+    return;
+  }
   e.respondWith(caches.open(SHELL).then(async c => {
     const hit = await c.match(r, {ignoreSearch: true}) || (r.mode === "navigate" ? await c.match("index.html") : null);
     const net = fetch(r).then(res => { if (res.ok) c.put(r, res.clone()); return res; }).catch(() => hit);
