@@ -308,32 +308,49 @@ document.addEventListener("change", e => { const g = e.target.dataset && e.targe
 
 /* ---------- ENVOYER À CLAUDE (texte prêt à coller) ---------- */
 async function sendToClaude(text, file) {
+  const files = (Array.isArray(file) ? file : file ? [file] : []).map((f, i) => f instanceof File ? f : new File([f], `oeuvre-${i + 1}.jpg`, {type: f.type || "image/jpeg"}));
+  const paper = files.some(f => /-page-/.test(f.name));
+  const canFiles = files.length && navigator.canShare && navigator.canShare({files});
   let copied = false;
   try { await navigator.clipboard.writeText(text); copied = true; } catch (e) {}
   const b = openSheet("Préparer pour Claude");
-  b.innerHTML = `<div class="card soft"><p><strong>${copied ? "Le texte est copié." : "Copie le texte ci-dessous."}</strong></p><ol class="small" style="padding-left:18px"><li>Ouvre l'application Claude (version gratuite suffisante).</li><li>Appuie longuement dans la zone de message, puis « Coller ».</li>${file ? "<li>Ajoute la photo de l'œuvre avec le bouton +.</li>" : ""}<li>Envoie : la correction arrive en une minute.</li></ol><p class="small mute">Pas de réseau en ce moment ? Garde ta copie enregistrée dans le carnet, et recommence quand tu auras du réseau.</p></div>
-  <div class="stack">${navigator.share ? `<button class="p big" id="sh-share">Partager vers Claude</button>` : ""}<button id="sh-copy">Copier à nouveau</button></div>
+  b.innerHTML = `<div class="card soft"><p><strong>${copied ? "Le texte est copié." : "Copie le texte ci-dessous."}</strong></p>${canFiles ? `<ol class="small" style="padding-left:18px"><li>Appuie sur « Envoyer à Claude », puis choisis Claude dans la liste.</li><li>${paper ? "Les photos de ta copie partent avec la consigne" : "La photo part avec la consigne"}. Si la consigne n'apparaît pas dans la zone de message, appuie longuement et choisis « Coller » : elle est déjà copiée.</li><li>Envoie : la correction arrive en une ou deux minutes.</li></ol>${files.length > 8 ? `<p class="small mute">Beaucoup de photos : si Claude en refuse, envoie la consigne avec les premières pages, puis les autres dans un second message.</p>` : ""}` : `<ol class="small" style="padding-left:18px"><li>Ouvre l'application Claude (version gratuite suffisante).</li><li>Appuie longuement dans la zone de message, puis « Coller ».</li>${files.length ? `<li>${paper ? "Enregistre les photos avec le bouton ci-dessous, puis ajoute-les dans l'ordre avec le bouton +" : "Ajoute la photo de l'œuvre avec le bouton +"}.</li>` : ""}<li>Envoie : la correction arrive en une minute.</li></ol>`}<p class="small mute">Pas de réseau en ce moment ? Garde ta copie enregistrée dans le carnet, et recommence quand tu auras du réseau.</p></div>
+  <div class="stack">${navigator.share ? `<button class="p big" id="sh-share">${files.length ? "Envoyer à Claude" : "Partager vers Claude"}</button>` : ""}${files.length ? `<button id="sh-dl">Enregistrer ${files.length > 1 ? "les photos" : "la photo"} dans le téléphone</button>` : ""}<button id="sh-copy">Copier à nouveau</button></div>
   <label class="f">Le texte préparé</label><textarea readonly style="min-height:220px;font-size:14px">${esc(text)}</textarea>`;
+  const dl = b.querySelector("#sh-dl");
+  if (dl) dl.onclick = () => { files.forEach((f, i) => setTimeout(() => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }, i * 400)); toast("Photos enregistrées dans tes téléchargements."); };
   const sh = b.querySelector("#sh-share");
-  if (sh) sh.onclick = async () => { const data = {text}; if (file && navigator.canShare && navigator.canShare({files: [file]})) data.files = [file]; try { await navigator.share(data); } catch (e) {} };
+  if (sh) sh.onclick = async () => { const data = {text}; if (canFiles) data.files = files; try { await navigator.share(data); } catch (e) {} };
   b.querySelector("#sh-copy").onclick = async () => { try { await navigator.clipboard.writeText(text); toast("Copié !"); } catch (e) { b.querySelector("textarea").select(); document.execCommand("copy"); toast("Copié !"); } };
 }
-const descPrompt = (txt, ref) => `Tu es correcteur du concours d'entrée de l'École du Louvre, exercice 2 : description d'une œuvre d'art reproduite en couleurs (40 minutes, noté sur 20). Critères officiels : acuité du regard, précision du vocabulaire, structure de la description, qualité de l'expression écrite. Le candidat ne doit pas interpréter, analyser le style ni replacer l'œuvre dans son contexte. Malus de 5 points au-delà de 20 fautes d'orthographe.
-${ref ? "L'œuvre décrite : " + ref + ". Je joins sa photo si je peux : vérifie ce que j'ai vu ou oublié." : "Je joins la photo de l'œuvre : vérifie ce que j'ai vu ou oublié."}
+const HAND = (n, pic) => `Ma copie est manuscrite : je joins ${n > 1 ? "les " + n + " photos de mes pages, dans l'ordre" : "la photo de ma page"}${pic ? " ; la toute première image est l'œuvre décrite, les suivantes sont ma copie" : ""}. Lis-la attentivement. Si un mot ou un passage est illisible, signale-le entre crochets au lieu de deviner, et ne le compte pas comme une faute. Dis-moi aussi en une ligne si mon écriture est facile à lire et si ma présentation est soignée (marges, paragraphes, titres soulignés) : le jury corrige des copies manuscrites.`;
+const descPrompt = (txt, ref, hand) => `Tu es correcteur du concours d'entrée de l'École du Louvre, exercice 2 : description d'une œuvre d'art reproduite en couleurs (40 minutes, noté sur 20). Critères officiels : acuité du regard, précision du vocabulaire, structure de la description, qualité de l'expression écrite. Le candidat ne doit pas interpréter, analyser le style ni replacer l'œuvre dans son contexte. Malus de 5 points au-delà de 20 fautes d'orthographe.
+${ref ? "L'œuvre décrite : " + ref + ". " + (hand && !hand.pic ? "Je n'ai pas pu joindre sa photo : appuie-toi sur ce que tu sais de cette œuvre pour repérer ce que j'ai oublié." : "Je joins sa photo si je peux : vérifie ce que j'ai vu ou oublié.") : "Je joins la photo de l'œuvre : vérifie ce que j'ai vu ou oublié."}
 Réponds en français avec : 1) une note estimée sur 20 ; 2) trois points forts ; 3) les oublis ou erreurs d'observation ; 4) le vocabulaire imprécis à remplacer, avec le mot juste ; 5) les fautes d'orthographe (nombre approximatif et exemples corrigés) ; 6) un conseil prioritaire pour la prochaine fois. Sois exigeant et bienveillant.
 
-Ma copie :
-"""${txt}"""`;
-const compPrompt = (s, ws, ana, prob, plan, txt) => `Tu es correcteur du concours d'entrée de l'École du Louvre, exercice 3 : composition d'histoire de l'art (2 heures, notée sur 40). Attendus officiels : introduction (présentation du sujet, enjeux, annonce du plan), plusieurs parties articulées, exemples référencés (titre souligné, date, lieu de conservation), au moins quatre œuvres de la liste au programme 2027 citées et analysées, conclusion, correction de la langue. Le jury 2025 a regretté les plans binaires oui/non et les réflexions superficielles sur les termes du sujet, et préfère des exemples peu nombreux mais développés à une énumération.
+${hand ? HAND(hand.n, hand.pic) : `Ma copie :
+"""${txt}"""`}`;
+const compPrompt = (s, ws, ana, prob, plan, txt, hand) => `Tu es correcteur du concours d'entrée de l'École du Louvre, exercice 3 : composition d'histoire de l'art (2 heures, notée sur 40). Attendus officiels : introduction (présentation du sujet, enjeux, annonce du plan), plusieurs parties articulées, exemples référencés (titre souligné, date, lieu de conservation), au moins quatre œuvres de la liste au programme 2027 citées et analysées, conclusion, correction de la langue. Le jury 2025 a regretté les plans binaires oui/non et les réflexions superficielles sur les termes du sujet, et préfère des exemples peu nombreux mais développés à une énumération.
 
 Sujet : « ${s} »
 Œuvres de la liste que j'ai choisies : ${ws.length ? ws.join(" ; ") : "aucune"}
-Analyse des termes : """${ana}"""
+${hand ? HAND(hand.n, false) + " Elle peut contenir mon brouillon (analyse des termes, plan) : distingue-le de la copie rédigée." : `Analyse des termes : """${ana}"""
 Problématique : """${prob}"""
 Plan : """${plan}"""
-Rédaction : """${txt}"""
+Rédaction : """${txt}"""`}
 
 Réponds en français : 1) appréciation générale et note estimée sur 40 si la copie est complète, sinon évaluation de ce qui est fourni ; 2) qualité de l'analyse des termes et de la problématique ; 3) solidité du plan et progression ; 4) pertinence de chaque œuvre choisie et une ou deux œuvres de la liste qui auraient mieux servi ; 5) langue et fautes relevées ; 6) une proposition de plan amélioré en trois parties. Sois exigeant et bienveillant.`;
+
+/* ---------- COPIE SUR PAPIER ---------- */
+const isPaper = k => (k === "mock" ? S.mock && S.mock.paper : S[k] && S[k].mode === "papier");
+async function workBlob(p) {
+  if (!p) return null;
+  const ok = async u => { try { const r = await fetch(u); if (r.ok) { const b = await r.blob(); if (b.size && /^image\//.test(b.type)) return new File([b], "oeuvre.jpg", {type: b.type}); } } catch (e) {} return null; };
+  if (/^(img\/|data:)/.test(p.f)) return ok(p.f);
+  try { const j = await (await fetch("https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&prop=imageinfo&iiprop=url&iiurlwidth=1200&titles=" + encodeURIComponent("File:" + p.f))).json(); const ii = Object.values(j.query.pages)[0].imageinfo[0]; return await ok(ii.thumburl || ii.url); } catch (e) { return null; }
+}
+async function needPages(id) { const p = await COPIE.get(id); if (!p.length) toast("Photographie d'abord ta copie (au moins une page)."); return p; }
+function modeSeg(seg, k, apply) { seg.querySelectorAll("button").forEach(b => b.onclick = () => { S[k].mode = b.dataset.m; save(); apply(); }); }
 
 /* ---------- DESCRIPTION ---------- */
 $("voc").innerHTML = VOC.slice(19).concat(VOC2).map(v => `<p><strong>${esc(v[0])}</strong> : ${esc(v[1])}</p>`).join("");
@@ -352,9 +369,17 @@ $("d-text").value = S.desc.text || "";
 const dc = () => { const n = words($("d-text").value); $("d-count").textContent = plural(n, "mot") + (n ? " · vise 400 à 700 mots en 40 minutes" : ""); };
 $("d-text").addEventListener("input", () => { S.desc.text = $("d-text").value; dc(); save(); });
 $("d-grid").innerHTML = gridHtml(GRID_DESC, S.desc.grid, "d");
-$("d-claude").onclick = () => { const t = $("d-text").value.trim(); if (words(t) < 40) { toast("Écris au moins quelques paragraphes d'abord."); return; } sendToClaude(descPrompt(t, S.desc.pick ? S.desc.pick.t : ""), picBlob); };
-$("d-save").onclick = () => { const t = $("d-text").value.trim(); if (!t) { toast("Rien à enregistrer pour l'instant."); return; } S.log.push({type: "desc", date: Date.now(), words: words(t), text: t.slice(0, 6000), oeuvre: S.desc.pick ? S.desc.pick.t : "Photo personnelle", note: gridTotal(GRID_DESC, S.desc.grid)}); save(); renderCarnet(); toast("Enregistrée dans ton carnet."); };
-$("d-new").onclick = () => { if ($("d-text").value.trim() && !confirm("Effacer la description en cours ? Pense à l'enregistrer dans le carnet d'abord.")) return; S.desc = {text: "", pick: null, grid: {}}; picBlob = null; $("d-text").value = ""; S.timers.desc = {left: 2400000, end: 0}; save(); dc(); drawPick(); $("d-grid").innerHTML = gridHtml(GRID_DESC, S.desc.grid, "d"); timer("t-desc", "desc", 40); };
+function dMode() { const pp = isPaper("desc"); $("d-mode").querySelectorAll("button").forEach(b => b.classList.toggle("on", (b.dataset.m === "papier") === pp)); $("d-app").classList.toggle("hide", pp); $("d-pap").classList.toggle("hide", !pp); if (pp && !$("d-pap").firstChild) COPIE.widget($("d-pap"), "cur-desc"); }
+modeSeg($("d-mode"), "desc", dMode); dMode();
+$("d-claude").onclick = async () => {
+  const ref = S.desc.pick ? S.desc.pick.t : "";
+  if (isPaper("desc")) { const p = await needPages("cur-desc"); if (!p.length) return; const w = picBlob || await workBlob(S.desc.pick); sendToClaude(descPrompt("", ref, {n: p.length, pic: !!w}), [...(w ? [w] : []), ...COPIE.asFiles(p, "description")]); return; }
+  const t = $("d-text").value.trim(); if (words(t) < 40) { toast("Écris au moins quelques paragraphes d'abord."); return; } sendToClaude(descPrompt(t, ref), picBlob); };
+$("d-save").onclick = async () => {
+  const oeuvre = S.desc.pick ? S.desc.pick.t : "Photo personnelle", note = gridTotal(GRID_DESC, S.desc.grid);
+  if (isPaper("desc")) { const p = await needPages("cur-desc"); if (!p.length) return; const date = Date.now(), pid = "log-" + date; await COPIE.move("cur-desc", pid); S.log.push({type: "desc", date, paper: 1, pid, pages: p.length, oeuvre, note, ref: S.desc.pick ? S.desc.pick.t : ""}); save(); COPIE.widget($("d-pap"), "cur-desc"); renderCarnet(); toast("Copie enregistrée dans ton carnet, avec ses photos."); return; }
+  const t = $("d-text").value.trim(); if (!t) { toast("Rien à enregistrer pour l'instant."); return; } S.log.push({type: "desc", date: Date.now(), words: words(t), text: t.slice(0, 6000), oeuvre, note}); save(); renderCarnet(); toast("Enregistrée dans ton carnet."); };
+$("d-new").onclick = async () => { const n = (await COPIE.get("cur-desc")).length; if (($("d-text").value.trim() || n) && !confirm("Effacer la description en cours ? Pense à l'enregistrer dans le carnet d'abord.")) return; const mode = S.desc.mode; S.desc = {text: "", pick: null, grid: {}, mode}; picBlob = null; await COPIE.del("cur-desc"); COPIE.widget($("d-pap"), "cur-desc"); $("d-text").value = ""; S.timers.desc = {left: 2400000, end: 0}; save(); dc(); drawPick(); $("d-grid").innerHTML = gridHtml(GRID_DESC, S.desc.grid, "d"); timer("t-desc", "desc", 40); };
 
 /* ---------- COMPOSITION ---------- */
 const C = () => S.comp;
@@ -370,9 +395,11 @@ $("c-works").addEventListener("change", e => { const v = e.target.value; C().wor
 $("sjnew").onclick = () => { C().sujet = (C().sujet + 1 + Math.floor(Math.random() * (SUJ.length - 1))) % SUJ.length; save(); drawSujet(); };
 const worksRef = ids => ids.map(id => W.find(w => w.id === id)).filter(Boolean).map(w => `${w.a ? w.a + ", " : ""}${w.t}, ${w.d}, ${w.cons}`);
 $("c-grid").innerHTML = gridHtml(GRID_COMP, S.comp.grid, "c");
-$("c-claude").onclick = () => { const c = C(); if (!(c.prob + c.plan + c.txt).trim()) { toast("Rédige au moins une problématique et un plan."); return; } sendToClaude(compPrompt(SUJ[c.sujet % SUJ.length][0], worksRef(c.works), c.ana, c.prob, c.plan, c.txt)); };
-$("c-save").onclick = () => { const c = C(); if (!(c.prob + c.plan + c.txt).trim()) { toast("Rien à enregistrer pour l'instant."); return; } S.log.push({type: "comp", date: Date.now(), sujet: SUJ[c.sujet % SUJ.length][0], n: c.works.length, prob: c.prob.slice(0, 1000), plan: c.plan.slice(0, 3000), text: c.txt.slice(0, 8000), note: gridTotal(GRID_COMP, c.grid)}); save(); renderCarnet(); toast("Enregistrée dans ton carnet."); };
-$("c-new").onclick = () => { if ((C().prob + C().plan + C().txt).trim() && !confirm("Effacer la copie en cours ? Pense à l'enregistrer dans le carnet d'abord.")) return; Object.assign(S.comp, {ana: "", prob: "", plan: "", txt: "", works: [], grid: {}}); CF.forEach(([i]) => $(i).value = ""); S.timers.comp = {left: 7200000, end: 0}; save(); drawSujet(); $("c-grid").innerHTML = gridHtml(GRID_COMP, S.comp.grid, "c"); timer("t-comp", "comp", 120); };
+function cMode() { const pp = isPaper("comp"); $("c-mode").querySelectorAll("button").forEach(b => b.classList.toggle("on", (b.dataset.m === "papier") === pp)); ["c-app", "c-app2"].forEach(i => $(i).classList.toggle("hide", pp)); $("c-pap").classList.toggle("hide", !pp); if (pp && !$("c-pap").firstChild) COPIE.widget($("c-pap"), "cur-comp"); }
+modeSeg($("c-mode"), "comp", cMode); cMode();
+$("c-claude").onclick = async () => { const c = C(); if (isPaper("comp")) { const p = await needPages("cur-comp"); if (!p.length) return; sendToClaude(compPrompt(SUJ[c.sujet % SUJ.length][0], worksRef(c.works), "", "", "", "", {n: p.length}), COPIE.asFiles(p, "composition")); return; } if (!(c.prob + c.plan + c.txt).trim()) { toast("Rédige au moins une problématique et un plan."); return; } sendToClaude(compPrompt(SUJ[c.sujet % SUJ.length][0], worksRef(c.works), c.ana, c.prob, c.plan, c.txt)); };
+$("c-save").onclick = async () => { const c = C(); if (isPaper("comp")) { const p = await needPages("cur-comp"); if (!p.length) return; const date = Date.now(), pid = "log-" + date; await COPIE.move("cur-comp", pid); S.log.push({type: "comp", date, paper: 1, pid, pages: p.length, sujet: SUJ[c.sujet % SUJ.length][0], n: c.works.length, works: c.works.slice(), note: gridTotal(GRID_COMP, c.grid)}); save(); COPIE.widget($("c-pap"), "cur-comp"); renderCarnet(); toast("Copie enregistrée dans ton carnet, avec ses photos."); return; } if (!(c.prob + c.plan + c.txt).trim()) { toast("Rien à enregistrer pour l'instant."); return; } S.log.push({type: "comp", date: Date.now(), sujet: SUJ[c.sujet % SUJ.length][0], n: c.works.length, prob: c.prob.slice(0, 1000), plan: c.plan.slice(0, 3000), text: c.txt.slice(0, 8000), note: gridTotal(GRID_COMP, c.grid)}); save(); renderCarnet(); toast("Enregistrée dans ton carnet."); };
+$("c-new").onclick = async () => { const n = (await COPIE.get("cur-comp")).length; if (((C().prob + C().plan + C().txt).trim() || n) && !confirm("Effacer la copie en cours ? Pense à l'enregistrer dans le carnet d'abord.")) return; Object.assign(S.comp, {ana: "", prob: "", plan: "", txt: "", works: [], grid: {}}); await COPIE.del("cur-comp"); COPIE.widget($("c-pap"), "cur-comp"); CF.forEach(([i]) => $(i).value = ""); S.timers.comp = {left: 7200000, end: 0}; save(); drawSujet(); $("c-grid").innerHTML = gridHtml(GRID_COMP, S.comp.grid, "c"); timer("t-comp", "comp", 120); };
 
 /* ---------- CONCOURS BLANC (3 h) ---------- */
 function newMock() {
@@ -384,19 +411,21 @@ function newMock() {
 function renderBlanc() {
   const m = S.mock; const box = $("x-blanc");
   if (!m) { box.innerHTML = `<div class="card soft"><h3>Concours blanc</h3><p>Les trois exercices en 3 heures, comme le samedi 17 avril : 20 questions de repères, une description, une composition. Fais-le d'une traite, téléphone en mode avion, idéalement un jour à 13 h.</p><button class="p big" id="b-new">Préparer un concours blanc</button></div>${mockHistory()}`; $("b-new").onclick = () => { S.mock = newMock(); save(); renderBlanc(); }; return; }
-  if (!m.start) { box.innerHTML = `<div class="card soft"><h3>Prêt ?</h3><p>Le chronomètre de 3 heures démarrera dès que tu appuies. Tu pourras passer d'un exercice à l'autre comme le jour J.</p><p class="small mute">Conseil : environ 20 min pour les repères, 40 min pour la description, 2 h pour la composition.</p><div class="stack"><button class="p big" id="b-start">Commencer (3 h)</button><button id="b-cancel">Annuler</button></div></div>`; $("b-start").onclick = () => { m.start = Date.now(); save(); renderBlanc(); }; $("b-cancel").onclick = () => { S.mock = null; save(); renderBlanc(); }; return; }
+  if (!m.start) { box.innerHTML = `<div class="card soft"><h3>Prêt ?</h3><p>Le chronomètre de 3 heures démarrera dès que tu appuies. Tu pourras passer d'un exercice à l'autre comme le jour J.</p><p class="small mute">Conseil : environ 20 min pour les repères, 40 min pour la description, 2 h pour la composition.</p><div class="seg mode" id="b-mode"><button data-m="app" class="${m.paper ? "" : "on"}">J'écris dans l'appli</button><button data-m="papier" class="${m.paper ? "on" : ""}">J'écris sur papier</button></div><p class="tiny mute" style="margin:-6px 0 12px">${m.paper ? "Sur papier : les repères se font dans l'appli, la description et la composition sur copie double. À la fin, tu photographies tes pages." : "Tout se fait dans l'appli. Choisis « sur papier » pour t'entraîner à la main, comme le jour J."}</p><div class="stack"><button class="p big" id="b-start">Commencer (3 h)</button><button id="b-cancel">Annuler</button></div></div>`; $("b-mode").querySelectorAll("button").forEach(b => b.onclick = () => { m.paper = b.dataset.m === "papier"; save(); renderBlanc(); }); $("b-start").onclick = async () => { await COPIE.del("cur-mock-d"); await COPIE.del("cur-mock-c"); m.start = Date.now(); save(); renderBlanc(); }; $("b-cancel").onclick = () => { S.mock = null; save(); renderBlanc(); }; return; }
+  const pap = !!m.paper;
   const left = Math.max(0, m.start + 3 * 3600000 - Date.now());
   const ex1 = m.qs.filter((q, i) => m.ans[i] === q.a).length;
   if (m.done) {
     const n2 = gridTotal(GRID_DESC, m.g2), n3 = gridTotal(GRID_COMP, m.g3);
     const tot = ex1 + (typeof n2 === "number" ? n2 : 0) + (typeof n3 === "number" ? n3 : 0);
     box.innerHTML = `<div class="card soft"><h3>Résultat</h3><p>Repères : <strong>${ex1}/20</strong> (corrigé automatiquement)</p><p class="small mute">Corrige maintenant la description et la composition avec les grilles, puis fais-les relire par Claude.</p></div>
-    <div class="card"><h3>Description</h3><div id="bd-grid">${gridHtml(GRID_DESC, m.g2, "bd")}</div><button class="b wide" id="b-c2" style="margin-top:10px">Préparer pour Claude</button></div>
+    ${pap ? `<div class="card"><h3>Ta copie de description</h3><p class="small mute">Photographie tes pages si ce n'est pas déjà fait.</p><div id="bp-d"></div></div><div class="card"><h3>Ta copie de composition</h3><div id="bp-c"></div></div>` : ""}<div class="card"><h3>Description</h3><div id="bd-grid">${gridHtml(GRID_DESC, m.g2, "bd")}</div><button class="b wide" id="b-c2" style="margin-top:10px">Préparer pour Claude</button></div>
     <div class="card"><h3>Composition</h3><div>${gridHtml(GRID_COMP, m.g3, "bc")}</div><button class="b wide" id="b-c3" style="margin-top:10px">Préparer pour Claude</button></div>
     <div class="card soft"><p>Note estimée : <span class="total">${tot}</span> / 80</p><div class="stack"><button class="p big" id="b-save">Enregistrer et terminer</button></div></div>`;
-    $("b-c2").onclick = () => sendToClaude(descPrompt(m.t2 || "(vide)", m.pic.t));
-    $("b-c3").onclick = () => sendToClaude(compPrompt(SUJ[m.sj][0], worksRef(m.works), m.ana, m.prob, m.plan, m.t3));
-    $("b-save").onclick = () => { const a = gridTotal(GRID_DESC, m.g2), b = gridTotal(GRID_COMP, m.g3); S.log.push({type: "blanc", date: Date.now(), ex1, ex2: a, ex3: b, sujet: SUJ[m.sj][0], total: ex1 + (+a || 0) + (+b || 0), text: m.t3.slice(0, 8000)}); S.mock = null; save(); renderBlanc(); renderCarnet(); toast("Concours blanc enregistré dans le carnet."); };
+    if (pap) { COPIE.widget($("bp-d"), "cur-mock-d"); COPIE.widget($("bp-c"), "cur-mock-c"); }
+    $("b-c2").onclick = async () => { if (pap) { const p = await needPages("cur-mock-d"); if (!p.length) return; const w = await workBlob(m.pic); sendToClaude(descPrompt("", m.pic.t, {n: p.length, pic: !!w}), [...(w ? [w] : []), ...COPIE.asFiles(p, "description")]); return; } sendToClaude(descPrompt(m.t2 || "(vide)", m.pic.t)); };
+    $("b-c3").onclick = async () => { if (pap) { const p = await needPages("cur-mock-c"); if (!p.length) return; sendToClaude(compPrompt(SUJ[m.sj][0], worksRef(m.works), "", "", "", "", {n: p.length}), COPIE.asFiles(p, "composition")); return; } sendToClaude(compPrompt(SUJ[m.sj][0], worksRef(m.works), m.ana, m.prob, m.plan, m.t3)); };
+    $("b-save").onclick = async () => { const a = gridTotal(GRID_DESC, m.g2), b = gridTotal(GRID_COMP, m.g3), date = Date.now(); const e = {type: "blanc", date, ex1, ex2: a, ex3: b, sujet: SUJ[m.sj][0], total: ex1 + (+a || 0) + (+b || 0), text: m.t3.slice(0, 8000)}; if (pap) { e.paper = 1; e.ref = m.pic.t; e.works = m.works.slice(); e.pid = "log-" + date; e.pages = (await COPIE.move("cur-mock-d", e.pid + "-d")) + (await COPIE.move("cur-mock-c", e.pid + "-c")); } S.log.push(e); S.mock = null; save(); renderBlanc(); renderCarnet(); toast("Concours blanc enregistré dans le carnet."); };
     document.querySelectorAll("#x-blanc select").forEach(s => s.addEventListener("change", () => setTimeout(renderBlanc, 0)));
     return;
   }
@@ -409,6 +438,11 @@ function renderBlanc() {
   if (m.tab === 1) {
     bb.innerHTML = m.qs.map((q, i) => `<div class="card"><p class="small mute" style="margin:0">${i + 1}/20 · ${CATS[q.k].n}</p><p style="font-weight:600;margin:4px 0 8px">${esc(q.q)}</p>${q.input ? `<input data-b="${i}" value="${esc(m.ans[i] || "")}" style="text-transform:uppercase" autocapitalize="characters">` : `<select data-b="${i}"><option value="">Choisir…</option>${q.o.map(o => `<option ${m.ans[i] === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`}</div>`).join("");
     bb.querySelectorAll("[data-b]").forEach(el => el.addEventListener("change", () => { m.ans[el.dataset.b] = el.tagName === "INPUT" ? el.value.trim().toUpperCase() : el.value; save(); }));
+  } else if (pap) {
+    const d = m.tab === 2;
+    bb.innerHTML = `<div class="card">${d ? imgTag(m.pic, "pic", "Œuvre à décrire") + `<p class="tiny mute">Décris cette œuvre sur ta copie (environ 40 minutes).</p>` : `<div class="sujet">« ${esc(SUJ[m.sj][0])} »</div><p class="tiny mute">Rédige ta composition sur ta copie (environ 2 heures).</p><label class="f">Œuvres de la liste que tu utilises</label><div class="pick" id="b-works">${W.map(w => `<label><input type="checkbox" value="${w.id}" ${m.works.includes(w.id) ? "checked" : ""}><span>${w.n}. ${esc(w.t)}</span></label>`).join("")}</div>`}<h3 style="margin-top:14px">Photos de ta copie</h3><p class="tiny mute">Tu peux les prendre maintenant ou à la fin, après « J'ai fini ».</p><div id="bp"></div></div>`;
+    COPIE.widget($("bp"), d ? "cur-mock-d" : "cur-mock-c");
+    if (!d) $("b-works").addEventListener("change", e => { const v = e.target.value; m.works = e.target.checked ? [...new Set([...m.works, v])] : m.works.filter(x => x !== v); save(); });
   } else if (m.tab === 2) {
     bb.innerHTML = `<div class="card">${imgTag(m.pic, "pic", "Œuvre à décrire")}<p class="tiny mute">Décris cette œuvre (environ 40 minutes).</p><textarea id="b-t2" style="min-height:320px">${esc(m.t2)}</textarea><p class="small mute" id="b-w2"></p></div>`;
     const t = $("b-t2"), w = () => $("b-w2").textContent = plural(words(t.value), "mot"); w(); t.addEventListener("input", () => { m.t2 = t.value; w(); save(); });
@@ -435,13 +469,30 @@ function eMode(k) { ["desc", "comp", "blanc"].forEach(x => { $("e-" + x).classLi
 function renderCarnet() {
   const L = S.log.filter(l => ["desc", "comp", "blanc"].includes(l.type)).slice(-15).reverse();
   const label = {desc: "Description", comp: "Composition", blanc: "Concours blanc"};
-  $("carnet").innerHTML = L.length ? L.map(l => `<div class="e"><strong>${label[l.type]}</strong> · <span class="tiny mute">${new Date(l.date).toLocaleDateString("fr-FR", {day: "numeric", month: "short"})}</span><br><span class="small">${l.type === "desc" ? esc(l.oeuvre || "") + " · " + l.words + " mots" : l.type === "comp" ? esc(l.sujet) + " · " + l.n + " œuvres" : esc(l.sujet) + " · " + l.total + "/80"}${l.note !== undefined && l.note !== "–" ? " · note estimée " + l.note : ""}</span>${l.text ? `<details><summary class="small">Relire</summary><div class="model small">${esc(l.text)}</div></details>` : ""}</div>`).join("") : `<p class="mute small">Tes descriptions, compositions et concours blancs enregistrés apparaîtront ici.</p>`;
+  $("carnet").innerHTML = L.length ? L.map(l => `<div class="e"><strong>${label[l.type]}</strong> · <span class="tiny mute">${new Date(l.date).toLocaleDateString("fr-FR", {day: "numeric", month: "short"})}</span><br><span class="small">${l.type === "desc" ? esc(l.oeuvre || "") + " · " + (l.paper ? "copie papier" : l.words + " mots") : l.type === "comp" ? esc(l.sujet) + " · " + plural(l.n || 0, "œuvre") + (l.paper ? " · copie papier" : "") : esc(l.sujet) + " · " + l.total + "/80"}${l.note !== undefined && l.note !== "–" ? " · note estimée " + l.note : ""}</span>${l.paper ? `<br><button class="small" data-cp="${l.date}" style="min-height:38px;margin-top:6px">Voir ma copie (${plural(l.pages || 0, "page")})</button>` : l.text ? `<details><summary class="small">Relire</summary><div class="model small">${esc(l.text)}</div></details>` : ""}</div>`).join("") : `<p class="mute small">Tes descriptions, compositions et concours blancs enregistrés apparaîtront ici.</p>`;
 }
+
+$("carnet").addEventListener("click", async e => {
+  const bt = e.target.closest("[data-cp]"); if (!bt) return;
+  const l = S.log.find(x => String(x.date) === bt.dataset.cp); if (!l) return;
+  const b = openSheet("Ma copie");
+  const ids = l.type === "blanc" ? [["Description", l.pid + "-d"], ["Composition", l.pid + "-c"]] : [["", l.pid]];
+  b.innerHTML = `<p class="small mute" style="margin-top:0">${esc(l.type === "desc" ? l.oeuvre : l.sujet)} · ${new Date(l.date).toLocaleDateString("fr-FR", {day: "numeric", month: "long"})}</p><div id="cp-g"></div><div class="stack" style="margin-top:12px" id="cp-a"></div>`;
+  const n = await COPIE.gallery($("cp-g"), ids); if (!n) return;
+  const acts = l.type === "blanc" ? [["Description", "d"], ["Composition", "c"]] : [[l.type === "desc" ? "Description" : "Composition", ""]];
+  $("cp-a").innerHTML = acts.map(([t, s]) => `<button class="b" data-rs="${s}">Renvoyer ${acts.length > 1 ? "la " + t.toLowerCase() + " " : ""}à Claude</button>`).join("") + `<button data-del="1">Supprimer les photos de cette copie</button>`;
+  $("cp-a").querySelectorAll("[data-rs]").forEach(x => x.onclick = async () => {
+    const s = x.dataset.rs, desc = l.type === "desc" || s === "d", p = await COPIE.get(s ? l.pid + "-" + s : l.pid); if (!p.length) { toast("Pas de photo pour cette partie."); return; }
+    if (desc) { const pick = l.ref ? POOL().find(q => q.t === l.ref) : null; const w = await workBlob(pick); sendToClaude(descPrompt("", l.ref || "", {n: p.length, pic: !!w}), [...(w ? [w] : []), ...COPIE.asFiles(p, "description")]); }
+    else sendToClaude(compPrompt(l.sujet, worksRef(l.works || []), "", "", "", "", {n: p.length}), COPIE.asFiles(p, "composition"));
+  });
+  $("cp-a").querySelector("[data-del]").onclick = async () => { if (!confirm("Supprimer les photos de cette copie ? La ligne reste dans le carnet.")) return; for (const [, id] of ids) await COPIE.del(id); l.pages = 0; save(); renderCarnet(); closeSheet(); toast("Photos supprimées."); };
+});
 
 /* ---------- SAUVEGARDE / INSTALLATION ---------- */
 $("export").onclick = () => { const blob = new Blob([JSON.stringify(S)], {type: "application/json"}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `prepa-louvre-${iso(today())}.json`; a.click(); toast("Copie enregistrée dans tes téléchargements."); };
 $("import").addEventListener("change", async e => { const f = e.target.files && e.target.files[0]; if (!f) return; try { const d = JSON.parse(await f.text()); if (!d || typeof d !== "object" || !d.cards) throw 0; if (!confirm("Remplacer ta progression actuelle par cette copie ?")) return; S = Object.assign(JSON.parse(JSON.stringify(BASE)), d); save(); location.reload(); } catch (err) { toast("Ce fichier n'est pas une copie de l'application."); } });
-$("reset").onclick = () => { if (confirm("Tout effacer ? Ta progression sera perdue (sauf si tu as enregistré une copie).") && confirm("Vraiment tout effacer ?")) { localStorage.removeItem(KEY); location.reload(); } };
+$("reset").onclick = () => { if (confirm("Tout effacer ? Ta progression sera perdue (sauf si tu as enregistré une copie).") && confirm("Vraiment tout effacer ?")) { localStorage.removeItem(KEY); COPIE.clear().then(() => location.reload()); } };
 let deferred = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("install").classList.remove("hide"); });
 $("install").onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $("install").classList.add("hide"); };

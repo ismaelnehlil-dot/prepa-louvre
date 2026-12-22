@@ -112,6 +112,13 @@ ul.todo .done span{text-decoration:line-through;color:var(--mute)}
 .grid2 .r{display:grid;grid-template-columns:minmax(0,1fr) 5.2em;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .grid2 select{padding:8px}
 .total{font-family:var(--serif);font-size:34px;font-weight:700;color:var(--red2)}
+.seg.mode button{font-size:14px;min-height:40px}
+.thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.thumbs.big{grid-template-columns:repeat(2,minmax(0,1fr))}
+.thumbs figure{margin:0;border:1px solid var(--line);border-radius:10px;padding:4px;text-align:center}
+.thumbs img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:6px;display:block;background:var(--soft)}
+.thumbs figcaption{font-size:12px;color:var(--mute,#6b5d5a);margin:2px 0}
+.thumbs .tb{display:flex;gap:2px}.thumbs .tb button{flex:1;min-height:34px;padding:0;font-size:14px}
 .pick{display:grid;gap:4px;max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px}
 .pick label{display:flex;gap:10px;align-items:flex-start;font-size:15px;padding:6px;cursor:pointer;border-radius:8px}
 .pick input{width:20px;height:20px;flex:none;accent-color:var(--red);margin-top:2px}
@@ -210,9 +217,11 @@ ul.todo .done span{text-decoration:line-through;color:var(--mute)}
 </div>
 <div class="card">
 <h3>2. Décris en 40 minutes</h3>
+<div class="seg mode" id="d-mode"><button data-m="app">J'écris dans l'appli</button><button data-m="papier">J'écris sur papier</button></div>
 <div class="timer" id="t-desc"></div>
-<textarea id="d-text" placeholder="Commence par une vue d'ensemble : nature de l'œuvre, format, composition générale…" style="min-height:280px"></textarea>
-<p class="small mute" id="d-count"></p>
+<div id="d-app"><textarea id="d-text" placeholder="Commence par une vue d'ensemble : nature de l'œuvre, format, composition générale…" style="min-height:280px"></textarea>
+<p class="small mute" id="d-count"></p></div>
+<div id="d-pap" class="hide"></div>
 </div>
 <div class="card"><h3>3. Corrige-toi</h3><div id="d-grid"></div>
 <div class="stack" style="margin-top:12px"><button class="b" id="d-claude">Préparer pour Claude</button><button id="d-save">Enregistrer dans mon carnet</button><button id="d-new">Nouvelle description</button></div></div>
@@ -238,12 +247,16 @@ ul.todo .done span{text-decoration:line-through;color:var(--mute)}
 <div class="timer" id="t-comp"></div>
 </div>
 <div class="card">
+<div class="seg mode" id="c-mode"><button data-m="app">J'écris dans l'appli</button><button data-m="papier">J'écris sur papier</button></div>
+<div id="c-pap" class="hide"></div>
+<div id="c-app">
 <label class="f" for="c-ana" style="margin-top:0">Analyse du sujet : définis chaque terme</label><textarea id="c-ana" style="min-height:100px"></textarea>
 <label class="f" for="c-prob">Problématique</label><textarea id="c-prob" style="min-height:80px"></textarea>
 <label class="f" for="c-plan">Plan détaillé (parties, sous-parties, œuvre utilisée dans chacune)</label><textarea id="c-plan" style="min-height:160px"></textarea>
+</div>
 <label class="f">Œuvres mobilisées <span class="mute small" id="c-n"></span></label><p class="tiny mute" style="margin:0 0 6px">En bleu : les œuvres dont les thèmes recoupent le sujet.</p><div class="pick" id="c-works"></div>
-<label class="f" for="c-txt">Rédaction (au minimum l'introduction complète)</label><textarea id="c-txt" style="min-height:240px"></textarea>
-<p class="small mute" id="c-count"></p>
+<div id="c-app2"><label class="f" for="c-txt">Rédaction (au minimum l'introduction complète)</label><textarea id="c-txt" style="min-height:240px"></textarea>
+<p class="small mute" id="c-count"></p></div>
 </div>
 <div class="card"><h3>Corrige-toi</h3><div id="c-grid"></div>
 <div class="stack" style="margin-top:12px"><button class="b" id="c-claude">Préparer pour Claude</button><button id="c-save">Enregistrer dans mon carnet</button><button id="c-new">Nouvelle copie</button></div></div>
@@ -289,6 +302,7 @@ ul.todo .done span{text-decoration:line-through;color:var(--mute)}
 <div id="sheet" class="sheet hide" role="dialog" aria-modal="true"><div class="sh"><h2 id="sh-t"></h2><div class="prog hide" id="sh-p"><i></i></div><button id="sh-x">Fermer</button></div><div class="page" id="sh-b"></div></div>
 
 <script src="data.js"></script>
+<script src="copie.js"></script>
 <script src="livre.js"></script>
 <script src="app.js"></script>
 </body>

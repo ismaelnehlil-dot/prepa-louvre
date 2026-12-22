@@ -1,13 +1,13 @@
 /* Hors ligne : l'application et les images restent dans le téléphone */
-const SHELL = "edl-shell-v5", IMGC = "edl-img-v1";
-const FILES = ["./", "index.html", "app.js", "livre.js", "data.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "img/w17.jpg"];
+const SHELL = "edl-shell-v6", IMGC = "edl-img-v1";
+const FILES = ["./", "index.html", "app.js", "livre.js", "copie.js", "data.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "img/w17.jpg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, {cache: "reload"})))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== IMGC).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {
   const r = e.request; if (r.method !== "GET") return;
   const u = new URL(r.url);
   if (u.hostname.endsWith("wikimedia.org")) {
-    e.respondWith(caches.open(IMGC).then(async c => (await c.match(r.url)) || fetch(r).then(res => { c.put(r.url, res.clone()); return res; })));
+    e.respondWith(caches.open(IMGC).then(async c => { const hit = await c.match(r.url); if (hit && !(hit.type === "opaque" && r.mode === "cors")) return hit; return fetch(r).then(res => { c.put(r.url, res.clone()); return res; }); }));
     return;
   }
   if (u.origin !== location.origin) return;
