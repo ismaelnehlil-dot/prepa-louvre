@@ -1,6 +1,6 @@
 /* Hors ligne : l'application et les images restent dans le téléphone */
-const SHELL = "edl-shell-v9", IMGC = "edl-img-v1";
-const FILES = ["./", "index.html", "app.js", "livre.js", "copie.js", "data.js", "descriptions.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "img/w17.jpg", "img/w4-coupe.jpg", "img/w10-tombeau.jpg"];
+const SHELL = "edl-shell-v10", IMGC = "edl-img-v1";
+const FILES = ["./", "index.html", "app.js", "livre.js", "copie.js", "data.js", "descriptions.js", "compositions.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "img/w17.jpg", "img/w4-coupe.jpg", "img/w10-tombeau.jpg"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES.map(f => new Request(f, {cache: "reload"})))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== SHELL && k !== IMGC).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener("fetch", e => {

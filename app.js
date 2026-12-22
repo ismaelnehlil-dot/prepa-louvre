@@ -368,7 +368,12 @@ function drawCopy(id, copy, head) {
 }
 const COPY_TIP = "Copie écrite par Claude pour t'entraîner, à partir de la méthode et des attentes du jury : ce n'est pas une vraie copie notée. Fais d'abord l'exercice toi-même, puis compare. Ne l'apprends pas par cœur : observe comment elle est construite.";
 if (typeof COPY_DESC !== "undefined") drawCopy("m-desc", COPY_DESC, `<p class="small mute">${COPY_TIP}</p>` + imgTag(IMG.w25, "pic", "Paul Cézanne, Les Joueurs de cartes") + `<p class="small">Paul Cézanne, <u>Les Joueurs de cartes</u>, 1893-1896, Paris, musée d'Orsay</p>` + credit(IMG.w25));
-if (typeof COPY_COMP !== "undefined") drawCopy("m-comp", COPY_COMP, `<p class="small mute">${COPY_TIP}</p><div class="sujet">« Faut-il conserver les œuvres dans leur contexte d'origine ? »</div>`);
+const COMPS = [...(typeof COPY_COMP !== "undefined" ? [{s: "Faut-il conserver les œuvres dans leur contexte d'origine ?", o: "Sujet d'entraînement", k: "Plan qui déplace la question en troisième partie", c: COPY_COMP}] : []), ...(typeof CCOMP !== "undefined" ? CCOMP : [])];
+const drawComp = i => { const m = COMPS[i]; drawCopy("m-comp", m.c, `<div class="sujet">« ${esc(m.s)} »</div><p class="small"><strong>${esc(m.o)}.</strong> ${esc(m.k)}.</p><p class="small mute">${COPY_TIP}</p>`); };
+if (COMPS.length) {
+  if ($("m-pick")) { $("m-pick").innerHTML = `<label class="small">Choisis un sujet<select>${COMPS.map((m, i) => `<option value="${i}">${esc(m.s)}</option>`).join("")}</select></label>`; $("m-pick").querySelector("select").onchange = e => drawComp(+e.target.value); }
+  drawComp(0);
+}
 let picBlob = null;
 const POOL = () => [...DPOOL.map(d => ({...d, src: "pool"})), ...W.filter(w => imgOf(w) && !imgOf(w).cmp).map(w => ({...imgOf(w), t: `${w.a ? w.a + ", " : ""}${w.t}, ${w.d}, ${w.cons}`, src: "liste"}))];
 function drawPick() {
