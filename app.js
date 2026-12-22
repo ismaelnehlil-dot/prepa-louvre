@@ -86,9 +86,9 @@ const WEEKS = [];
     if (works.length) T.push("Fiches : " + works.map(w => w.t).join(" · ") + " (lis la fiche, regarde l'image, complète avec la notice du musée)");
     T.push(hol ? "Séance du jour (20 min), chaque jour" : "Séance du jour (20 min), 4 fois dans la semaine");
     T.push(i < 7 ? "Repères : " + CIV[i] + " (frise, sites, pays actuels), puis une série de 10 questions" : "Repères : deux séries de 10 questions");
-    if (i === 0) T.push("Description : lis la méthode et l'exemple de bonne copie, apprends 15 mots du vocabulaire");
+    if (i === 0) T.push("Description : lis la méthode et l'exemple de très bonne copie, apprends 15 mots du vocabulaire");
     else if (i < 15 && (hol || i % 2 === 0)) T.push("Description chronométrée de 40 minutes (onglet Épreuves)");
-    if (i === 1) T.push("Composition : étudie les sujets 2022 et 2025 et l'exemple d'introduction");
+    if (i === 1) T.push("Composition : étudie les sujets 2022 et 2025 et l'exemple de très bonne copie");
     else if (i >= 2 && i < 13) T.push(hol ? "Composition complète en 2 heures, puis autocorrection" : i % 2 ? "Composition : plan détaillé en 45 minutes avec 4 œuvres" : "Composition : rédige une introduction complète (30 minutes)");
     else if (i === 13 || i === 14) T.push("Composition complète en 2 heures (mercredi ou samedi après-midi)");
     if (i === 8) T.push("Visite d'un musée : décris une œuvre sur place, à voix haute");
@@ -236,6 +236,8 @@ function renderWorks() {
 }
 ["q", "fper", "fth"].forEach(i => $(i).addEventListener("input", renderWorks));
 const refOf = w => `${w.a ? esc(w.a) + ", " : ""}<u>${esc(w.t)}</u>, ${esc(w.d)}, ${esc(w.cons)}.`;
+/* Description modèle d'une œuvre, si elle est écrite */
+const dcopyOf = id => id === "w25" && typeof COPY_DESC !== "undefined" ? {k: "Décrire une peinture à deux figures", c: COPY_DESC} : typeof DCOPY !== "undefined" ? DCOPY[id] : null;
 function openWork(id) {
   const w = W.find(x => x.id === id); if (!w) return; const x = imgOf(w);
   const b = openSheet(w.n + " / 33", renderWorks);
@@ -245,9 +247,11 @@ function openWork(id) {
   <p>${esc(w.ctx)}</p><h3>À retenir pour la composition</h3><ul>${w.pts.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
   <p>${w.th.map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
   <div class="ref"><strong>Référence à citer :</strong> ${refOf(w)}</div>
+  ${dcopyOf(w.id) ? `<details class="card" id="w-desc" style="margin-top:14px"><summary><strong>Voir une description modèle</strong></summary><p class="small mute" style="margin-top:10px">Décris d'abord l'œuvre toi-même, puis compare.</p><div id="w-copy"></div></details>` : ""}
   <p class="small mute" style="margin-top:12px">Niveau de mémorisation : ${lv(w.id)}</p>
   <div class="stack"><button class="b" id="w-claude">Préparer pour Claude : approfondir cette œuvre</button><button class="p" id="w-close">Fermer</button></div>`;
   b.querySelector("#w-close").onclick = () => closeSheet();
+  const dm = dcopyOf(w.id); if (dm) drawCopy(b.querySelector("#w-copy"), dm.c, `<p class="small"><strong>${esc(dm.k)}</strong></p><p class="tiny mute">Écrite par Claude d'après ${dm.x ? "la photo ci-dessous, plus complète que celle de la fiche" : "la photo de la fiche"} : ce n'est pas une vraie copie notée. Environ deux pages manuscrites.</p>` + (dm.x ? imgTag(dm.x, "pic", w.t) + credit(dm.x) : ""));
   b.querySelector("#w-claude").onclick = () => sendToClaude(`Tu es professeur d'histoire de l'art et me prépares au concours d'entrée de l'École du Louvre (session 2027). Présente-moi en français, en 300 mots environ, l'œuvre suivante, qui est sur la liste officielle : ${w.a ? w.a + ", " : ""}${w.t}, ${w.d}, ${w.tech}, ${w.cons}.\nDonne : 1) une description précise de ce qu'on voit ; 2) le contexte de création (commanditaire, fonction) ; 3) trois idées d'arguments de composition qu'elle permet de soutenir ; 4) cinq questions pour vérifier que je la connais, avec les réponses à la fin. Si tu n'es pas sûr d'un fait, dis-le.`);
 }
 $("works").addEventListener("click", e => { const b = e.target.closest("[data-w]"); if (b) openWork(b.dataset.w); });
@@ -354,7 +358,17 @@ function modeSeg(seg, k, apply) { seg.querySelectorAll("button").forEach(b => b.
 
 /* ---------- DESCRIPTION ---------- */
 $("voc").innerHTML = VOC.slice(19).concat(VOC2).map(v => `<p><strong>${esc(v[0])}</strong> : ${esc(v[1])}</p>`).join("");
-$("m-desc").textContent = MODEL_DESC; $("m-intro").textContent = MODEL_INTRO;
+$("m-intro").textContent = MODEL_INTRO;
+/* Copies modèles : le texte, avec les annotations affichables ou non */
+function drawCopy(id, copy, head) {
+  const txt = s => esc(s).replace(/_([^_]+)_/g, "<u>$1</u>");
+  const box = typeof id === "string" ? $(id) : id;
+  box.innerHTML = `${head}<label class="small" style="display:flex;gap:8px;align-items:center;margin:12px 0"><input type="checkbox" checked style="width:auto;flex:none;margin:0"> Afficher les annotations</label><div class="copy">${copy.map(([p, n]) => `<p>${txt(p)}</p><p class="note">${txt(n)}</p>`).join("")}</div>`;
+  box.querySelector("input").onchange = e => box.querySelector(".copy").classList.toggle("bare", !e.target.checked);
+}
+const COPY_TIP = "Copie écrite par Claude pour t'entraîner, à partir de la méthode et des attentes du jury : ce n'est pas une vraie copie notée. Fais d'abord l'exercice toi-même, puis compare. Ne l'apprends pas par cœur : observe comment elle est construite.";
+if (typeof COPY_DESC !== "undefined") drawCopy("m-desc", COPY_DESC, `<p class="small mute">${COPY_TIP}</p>` + imgTag(IMG.w25, "pic", "Paul Cézanne, Les Joueurs de cartes") + `<p class="small">Paul Cézanne, <u>Les Joueurs de cartes</u>, 1893-1896, Paris, musée d'Orsay</p>` + credit(IMG.w25));
+if (typeof COPY_COMP !== "undefined") drawCopy("m-comp", COPY_COMP, `<p class="small mute">${COPY_TIP}</p><div class="sujet">« Faut-il conserver les œuvres dans leur contexte d'origine ? »</div>`);
 let picBlob = null;
 const POOL = () => [...DPOOL.map(d => ({...d, src: "pool"})), ...W.filter(w => imgOf(w) && !imgOf(w).cmp).map(w => ({...imgOf(w), t: `${w.a ? w.a + ", " : ""}${w.t}, ${w.d}, ${w.cons}`, src: "liste"}))];
 function drawPick() {

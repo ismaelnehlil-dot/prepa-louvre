@@ -125,6 +125,7 @@ ul.todo .done span{text-decoration:line-through;color:var(--mute)}
 .pick label.sug{background:color-mix(in srgb,var(--blue) 12%,transparent)}
 .sujet{font-family:var(--serif);font-size:26px;line-height:1.15;font-weight:700;color:var(--red2);margin:6px 0 10px}
 .model{white-space:pre-wrap;font-size:15px;background:var(--soft);border-radius:12px;padding:12px}
+.copy p{margin:0 0 10px;line-height:1.6}.copy .note{font-size:14px;color:var(--mute);border-left:3px solid var(--red2);padding:2px 0 2px 10px;margin:0 0 20px}.copy.bare .note{display:none}
 .carnet .e{border-bottom:1px solid var(--line);padding:10px 0;font-size:15px}
 /* planning */
 .wk{border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
@@ -235,7 +236,7 @@ ul.todo .done span{text-decoration:line-through;color:var(--mute)}
 <li><strong>Conclure brièvement</strong> sur l'impression visuelle d'ensemble, sans analyse de style ni contexte.</li>
 <li><strong>Relire 5 minutes</strong> : orthographe, accords, répétitions de « on voit ». Malus au-delà de 20 fautes.</li>
 </ol></details>
-<details class="card"><summary><strong>Un exemple de bonne copie</strong></summary><div class="model" id="m-desc" style="margin-top:10px"></div></details>
+<details class="card"><summary><strong>Un exemple de très bonne copie, annotée</strong></summary><div id="m-desc" style="margin-top:10px"></div></details>
 <details class="card"><summary><strong>Vocabulaire à maîtriser</strong></summary><div class="voc" id="voc" style="margin-top:10px"></div></details>
 </div>
 
@@ -269,7 +270,8 @@ ul.todo .done span{text-decoration:line-through;color:var(--mute)}
 <li><strong>10 min · Relire.</strong> Orthographe, accords, titres soulignés.</li>
 </ol>
 <div class="ref" style="margin-top:10px"><strong>Citer une œuvre :</strong> Artiste, <u>Titre</u>, date, lieu de conservation. Exemple : Michel-Ange, <u>L'Esclave mourant</u>, 1513-1515, Paris, musée du Louvre.</div></details>
-<details class="card"><summary><strong>Un exemple d'introduction</strong></summary><div class="model" id="m-intro" style="margin-top:10px"></div></details>
+<details class="card"><summary><strong>Un exemple de très bonne copie, annotée</strong></summary><div id="m-comp" style="margin-top:10px"></div></details>
+<details class="card"><summary><strong>Un autre exemple d'introduction</strong></summary><div class="model" id="m-intro" style="margin-top:10px"></div></details>
 </div>
 
 <div id="x-blanc" class="hide"></div>
@@ -302,6 +304,7 @@ ul.todo .done span{text-decoration:line-through;color:var(--mute)}
 <div id="sheet" class="sheet hide" role="dialog" aria-modal="true"><div class="sh"><h2 id="sh-t"></h2><div class="prog hide" id="sh-p"><i></i></div><button id="sh-x">Fermer</button></div><div class="page" id="sh-b"></div></div>
 
 <script src="data.js"></script>
+<script src="descriptions.js"></script>
 <script src="copie.js"></script>
 <script src="livre.js"></script>
 <script src="app.js"></script>
