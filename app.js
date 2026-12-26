@@ -1,5 +1,8 @@
 "use strict";
+if (typeof CAPS === "undefined") { globalThis.CAPS = []; globalThis.VID = []; } /* un ancien index.html peut rester en cache pendant une mise à jour */
 {
+/* À changer à CHAQUE mise en ligne (heure de Paris), en même temps que le numéro de SHELL dans sw.js */
+const VERSION = "26 décembre 2026 à 10 h 15";
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const R = a => a[Math.floor(Math.random() * a.length)];
@@ -15,7 +18,7 @@ function toast(msg, ms = 2600) { const t = document.createElement("div"); t.clas
 
 /* ---------- ÉTAT (enregistré dans le téléphone) ---------- */
 const KEY = "edl-prep-v2";
-const BASE = {cards: {}, quiz: {}, plan: {}, light: {}, days: {}, desc: {text: "", pick: null, grid: {}}, comp: {sujet: 0, ana: "", prob: "", plan: "", txt: "", works: [], grid: {}}, log: [], timers: {}, mock: null, updated: 0};
+const BASE = {cards: {}, quiz: {}, plan: {}, light: {}, days: {}, desc: {text: "", pick: null, grid: {}}, comp: {sujet: 0, ana: "", prob: "", plan: "", txt: "", works: [], grid: {}}, log: [], timers: {}, mock: null, vids: {}, myv: [], notes: {}, updated: 0};
 let S = JSON.parse(JSON.stringify(BASE));
 try { const l = JSON.parse(localStorage.getItem(KEY) || "null"); if (l) S = Object.assign(S, l); } catch (e) {}
 function save() { S.updated = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Mémoire du téléphone pleine : enregistre une copie et fais du tri."); } }
@@ -26,15 +29,17 @@ const net = () => { $("net").textContent = navigator.onLine ? "" : "Hors ligne �
 addEventListener("online", () => { net(); cacheImages(false); }); addEventListener("offline", net); net();
 
 /* ---------- NAVIGATION ---------- */
-const VIEWS = {jour: "Aujourd'hui", oeuvres: "Les 33 œuvres", reperes: "Repères", epreuves: "Épreuves", planning: "Planning", livre: "Livre"};
+const VIEWS = {jour: "Aujourd'hui", oeuvres: "Les 33 œuvres", videos: "Vidéos", reperes: "Repères", epreuves: "Épreuves", planning: "Planning", livre: "Livre"};
 function route() {
   const v = VIEWS[location.hash.slice(1)] ? location.hash.slice(1) : "jour";
-  Object.keys(VIEWS).forEach(x => $("v-" + x).classList.toggle("hide", x !== v));
+  document.querySelectorAll("video").forEach(x => x.pause());
+  Object.keys(VIEWS).forEach(x => { const el = $("v-" + x); if (el) el.classList.toggle("hide", x !== v); });
   document.querySelectorAll("#tabs a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
   $("ttl").textContent = VIEWS[v];
   if (v === "jour") renderHome();
   if (v === "planning") renderPlan();
   if (v === "oeuvres") renderWorks();
+  if (v === "videos") renderVideos();
   if (v === "livre" && window.renderLivre) window.renderLivre();
   window.scrollTo(0, 0);
 }
@@ -43,7 +48,7 @@ addEventListener("hashchange", route);
 /* ---------- FEUILLE PLEIN ÉCRAN ---------- */
 let sheetClose = null;
 function openSheet(title, onClose) { const open = !$("sheet").classList.contains("hide"); $("sh-t").textContent = title; $("sh-b").innerHTML = ""; $("sh-p").classList.add("hide"); $("sheet").classList.remove("hide"); document.body.style.overflow = "hidden"; $("sheet").scrollTop = 0; if (onClose || !open) sheetClose = onClose || null; if (!open) history.pushState({sheet: 1}, ""); return $("sh-b"); }
-function closeSheet(fromPop) { if ($("sheet").classList.contains("hide")) return; $("sheet").classList.add("hide"); document.body.style.overflow = ""; const f = sheetClose; sheetClose = null; if (f) f(); if (!fromPop && history.state && history.state.sheet) history.back(); }
+function closeSheet(fromPop) { if ($("sheet").classList.contains("hide")) return; $("sh-b").querySelectorAll("video").forEach(v => v.pause()); $("sheet").classList.add("hide"); document.body.style.overflow = ""; const f = sheetClose; sheetClose = null; if (f) f(); if (!fromPop && history.state && history.state.sheet) history.back(); }
 $("sh-x").onclick = () => closeSheet();
 addEventListener("popstate", () => closeSheet(true));
 const setProg = p => { $("sh-p").classList.remove("hide"); $("sh-p").firstChild.style.width = Math.round(p * 100) + "%"; };
@@ -74,6 +79,7 @@ $("dl-img").onclick = () => cacheImages(true);
 const START = new Date(2026, 11, 21);
 const inHol = d => HOLIDAYS.find(h => d >= parse(h[0]) && d < parse(h[1]));
 const WK_WORKS = [3, 4, 2, 2, 2, 2, 2, 4, 4, 2, 2, 2, 2, 0, 0, 0, 0];
+const WK_CAPS = ["frise", "carte", "temples", "dater", "plan-eglise"];
 const CIV = ["Mésopotamie et Perse", "Égypte", "Grèce", "Rome", "Inde", "Chine", "Toutes civilisations"];
 const WEEKS = [];
 { let k = 0;
@@ -84,6 +90,7 @@ const WEEKS = [];
     const ph = i < 2 ? "Découverte" : i < 13 ? "Approfondissement" : i < 15 ? "Entraînement" : "Sprint final";
     const T = [], P = [];
     if (works.length) T.push("Fiches : " + works.map(w => w.t).join(" · ") + " (lis la fiche, regarde l'image, complète avec la notice du musée)");
+    if (works.length) { const c = CAPS.find(x => x.id === "cap-" + WK_CAPS[i]); T.push("Vidéos : " + (c ? "« " + c.t + " » (une minute), puis celles des œuvres de la semaine" : "celles des œuvres de la semaine")); }
     T.push(hol ? "Séance du jour (20 min), chaque jour" : "Séance du jour (20 min), 4 fois dans la semaine");
     T.push(i < 7 ? "Repères : " + CIV[i] + " (frise, sites, pays actuels), puis une série de 10 questions" : "Repères : deux séries de 10 questions");
     if (i === 0) T.push("Description : lis la méthode et l'exemple de très bonne copie, apprends 15 mots du vocabulaire");
@@ -128,8 +135,9 @@ function renderHome() {
   const mast = W.filter(x => lvl(x.id) >= 3).length;
   const qa = Object.values(S.quiz).reduce((a, c) => [a[0] + c.ok, a[1] + c.n], [0, 0]);
   const nd = S.log.filter(l => l.type === "desc").length, nc = S.log.filter(l => l.type === "comp").length, nb = S.log.filter(l => l.type === "blanc").length;
-  const sts = [[mast + "/33", "œuvres bien sues", mast / 33], [qa[1] ? Math.round(qa[0] / qa[1] * 100) + " %" : "–", "réussite aux repères", qa[1] ? qa[0] / qa[1] : 0], [nd, "descriptions", Math.min(1, nd / 12)], [nc + nb, "compositions et concours blancs", Math.min(1, (nc + nb) / 10)]];
+  const sts = [[mast + "/33", "œuvres bien sues", mast / 33], [qa[1] ? Math.round(qa[0] / qa[1] * 100) + " %" : "–", "réussite aux repères", qa[1] ? qa[0] / qa[1] : 0], [nd, "descriptions", Math.min(1, nd / 12)], [nc + nb, "compositions et concours blancs", Math.min(1, (nc + nb) / 10)], [vSeen() + "/" + allV().length, "vidéos vues", vSeen() / allV().length]];
   $("stats").innerHTML = sts.map(s => `<div class="card stat"><b>${s[0]}</b><span class="small mute">${s[1]}</span><div class="meter"><i style="width:${Math.round(s[2] * 100)}%"></i></div></div>`).join("");
+  if ($("ver")) $("ver").textContent = "Version du " + VERSION;
   showImgStat();
 }
 
@@ -247,10 +255,13 @@ function openWork(id) {
   <p>${esc(w.ctx)}</p><h3>À retenir pour la composition</h3><ul>${w.pts.map(p => `<li>${esc(p)}</li>`).join("")}</ul>
   <p>${w.th.map(t => `<span class="pill">${esc(t)}</span>`).join("")}</p>
   <div class="ref"><strong>Référence à citer :</strong> ${refOf(w)}</div>
+  <h3 style="margin-top:20px">Vidéos</h3>${vFor(w.id).map(v => vItem(v, true)).join("") || `<p class="small mute">Pas de vidéo fiable trouvée pour cette œuvre. Si tu en repères une, ajoute-la dans l'onglet Vidéos.</p>`}
+  <label class="f" for="w-note">Ce que je retiens</label><textarea id="w-note" placeholder="Trois idées à garder pour la composition…" style="min-height:110px"></textarea>
   ${dcopyOf(w.id) ? `<details class="card" id="w-desc" style="margin-top:14px"><summary><strong>Voir une très bonne copie</strong></summary><p class="small mute" style="margin-top:10px">Décris d'abord l'œuvre toi-même, puis compare.</p><div id="w-copy"></div></details>` : ""}
   <p class="small mute" style="margin-top:12px">Niveau de mémorisation : ${lv(w.id)}</p>
   <div class="stack"><button class="b" id="w-claude">Préparer pour Claude : approfondir cette œuvre</button><button class="p" id="w-close">Fermer</button></div>`;
   b.querySelector("#w-close").onclick = () => closeSheet();
+  const nt = b.querySelector("#w-note"); nt.value = S.notes[w.id] || ""; nt.oninput = () => { S.notes[w.id] = nt.value; save(); };
   const dm = dcopyOf(w.id); if (dm) drawCopy(b.querySelector("#w-copy"), dm.c, `<p class="small"><strong>${esc(dm.k)}</strong></p><p class="tiny mute">Écrite par Claude d'après ${dm.x ? "la photo ci-dessous, plus complète que celle de la fiche" : x && !(dm.v && x.cmp) ? "la photo de la fiche" : "la photo de l'espace privé (onglet « Livre », avec le mot de passe)"} : ce n'est pas une vraie copie notée. Environ trois pages manuscrites, à écrire en 40 minutes.</p>${dm.v && x && x.cmp ? `<p class="small"><strong>Attention : cette description suit la photo de l'œuvre exacte, réservée à l'espace privé.</strong> La photo affichée plus haut montre un objet comparable, au décor différent.</p>` : !dm.x && x && x.cmp ? `<p class="small"><strong>Attention : c'est l'objet comparable de la photo qui est décrit, pas l'œuvre exacte de la liste.</strong> Retiens la méthode, pas les détails.</p>` : ""}` + (dm.x ? imgTag(dm.x, "pic", w.t) + credit(dm.x) : ""));
   b.querySelector("#w-claude").onclick = () => sendToClaude(`Tu es professeur d'histoire de l'art et me prépares au concours d'entrée de l'École du Louvre (session 2027). Présente-moi en français, en 300 mots environ, l'œuvre suivante, qui est sur la liste officielle : ${w.a ? w.a + ", " : ""}${w.t}, ${w.d}, ${w.tech}, ${w.cons}.\nDonne : 1) une description précise de ce qu'on voit ; 2) le contexte de création (commanditaire, fonction) ; 3) trois idées d'arguments de composition qu'elle permet de soutenir ; 4) cinq questions pour vérifier que je la connais, avec les réponses à la fin. Si tu n'es pas sûr d'un fait, dis-le.`);
 }
@@ -274,13 +285,13 @@ let sel = new Set(Object.keys(CATS));
 $("cats").innerHTML = Object.entries(CATS).map(([k, c]) => `<label><input type="checkbox" value="${k}" checked><span>${c.n}</span></label>`).join("");
 $("cats").addEventListener("change", e => { e.target.checked ? sel.add(e.target.value) : sel.delete(e.target.value); });
 function drawQIntro() { $("qzone").innerHTML = `<h3>Série de 10 questions</h3><p class="small mute">Les questions changent à chaque série. Choisis les thèmes plus bas si tu veux cibler.</p><button class="p big" id="qstart">Lancer 10 questions</button>`; $("qstart").onclick = startQuiz; }
-function startQuiz() {
-  if (!sel.size) { toast("Coche au moins une série."); return; }
-  const ks = [...sel];
-  runSeq("Repères", Array.from({length: 10}, () => { const k = R(ks); return quizItem({k, ...CATS[k].g()}); }), (box, ok) => {
+function startQuiz(only) {
+  const ks = Array.isArray(only) ? only : [...sel], bad = new Set();
+  if (!ks.length) { toast("Coche au moins une série."); return; }
+  runSeq("Repères", Array.from({length: 10}, () => { const k = R(ks); return quizItem({k, ...CATS[k].g()}, good => { if (!good) bad.add(k); }); }), (box, ok) => {
     S.log.push({type: "quiz", date: Date.now(), score: ok}); save(); renderScore();
-    box.innerHTML = `<div class="card soft" style="text-align:center;padding:24px"><h2>${ok}/10</h2><p>${ok >= 8 ? "Très bien, tu tiens tes repères." : ok >= 5 ? "Correct : revois la frise et les sites manqués." : "À retravailler : relis la frise et refais une série demain."}</p><div class="stack"><button class="p big" id="again">Nouvelle série</button><button id="fin">Terminer</button></div></div>`;
-    box.querySelector("#again").onclick = startQuiz; box.querySelector("#fin").onclick = () => closeSheet();
+    box.innerHTML = `<div class="card soft" style="text-align:center;padding:24px"><h2>${ok}/10</h2><p>${ok >= 8 ? "Très bien, tu tiens tes repères." : ok >= 5 ? "Correct : revois la frise et les sites manqués." : "À retravailler : relis la frise et refais une série demain."}</p><div class="stack"><button class="p big" id="again">Nouvelle série</button><button id="fin">Terminer</button></div></div>${capHint(bad)}`;
+    box.querySelector("#again").onclick = () => startQuiz(only); box.querySelector("#fin").onclick = () => closeSheet();
   });
 }
 function renderScore() { $("qscore").innerHTML = Object.entries(CATS).map(([k, c]) => { const s = S.quiz[k]; const p = s && s.n ? Math.round(s.ok / s.n * 100) : 0; return `<div class="r"><span>${c.n}</span><div class="t"><i style="width:${p}%"></i></div><span class="tiny mute">${s && s.n ? p + " %" : "–"}</span></div>`; }).join(""); }
@@ -508,6 +519,98 @@ $("carnet").addEventListener("click", async e => {
   $("cp-a").querySelector("[data-del]").onclick = async () => { if (!confirm("Supprimer les photos de cette copie ? La ligne reste dans le carnet.")) return; for (const [, id] of ids) await COPIE.del(id); l.pages = 0; save(); renderCarnet(); closeSheet(); toast("Photos supprimées."); };
 });
 
+/* ---------- VIDÉOS ---------- */
+const VLG = {fr: "Français", en: "Anglais", it: "Italien", es: "Espagnol", im: "Images"};
+const VCOL = {[P1]: "#8b1e2d", [P2]: "#2b3f9c", [P3]: "#5f3b7d"};
+const PLAY = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l14-8z" fill="currentColor"/></svg>`;
+const PLAYBIG = `<svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="34" fill="#8b1e2d" stroke="#fff" stroke-width="3"/><path d="M29 21.5v29L53 36z" fill="#fff"/></svg>`;
+const nb = s => esc(s).replace(/ ([?!:;»])/g, "\u00a0$1").replace(/« /g, "«\u00a0"); /* espaces insécables */
+const workOf = id => W.find(w => w.id === id);
+const vMin = d => { const h = /^(\d+) h (\d+)/.exec(d); if (h) return h[1] * 60 + +h[2]; const m = /^(\d+) min/.exec(d); if (m) return +m[1]; const p = /^(\d+):(\d+)$/.exec(d); return p ? +p[1] + p[2] / 60 : 0; };
+const allV = () => [...CAPS, ...VID, ...(S.myv || []).map(m => ({id: m.id, k: [m.w || "m"], t: m.t, c: "Ajoutée par toi", d: "", l: "", n: "", u: /^https:\/\//.test(m.u) ? m.u : "#videos", my: 1}))];
+const isCap = v => v.k[0] === "cap";
+const vFor = id => allV().filter(v => v.k.includes(id));
+const vSeen = () => allV().filter(v => S.vids[v.id]).length;
+const vuBox = v => `<label class="vu"><input type="checkbox" data-vid="${esc(v.id)}" ${S.vids[v.id] ? "checked" : ""}> Vue</label>`;
+const capBtn = c => `<button type="button" class="wide cb" data-capopen="${c.id}"><span>▶ ${esc(c.t)}</span><span class="tiny mute">${c.d}</span></button>`;
+const capItem = c => `<figure class="cap ${S.vids[c.id] ? "seen" : ""}" data-v1="${c.id}"><div class="vw"><video playsinline preload="none" width="1080" height="1080" poster="${c.f}.jpg" src="${c.f}.mp4" data-cap="${c.id}" aria-label="${esc(c.t)}"></video><button type="button" data-play aria-label="Lire la vidéo : ${esc(c.t)}">${PLAYBIG}</button></div><figcaption><strong class="vt">${esc(c.t)}</strong><p class="tiny mute">${c.d} · voix et sous-titres</p><p class="small">${nb(c.n)}</p><div class="row" style="justify-content:space-between;margin-top:auto">${vuBox(c)}<button type="button" class="b" data-train="${c.q}">M'entraîner</button></div></figcaption></figure>`;
+const capHint = bad => { const L = CAPS.filter(c => c.q.split(",").some(k => bad.has(k))); return L.length ? `<p class="small mute" style="margin:16px 0 8px">À revoir en vidéo :</p><div class="stack">${L.map(capBtn).join("")}</div>` : ""; };
+function vItem(v, inSheet) {
+  if (isCap(v)) return `<div style="padding:10px 0;border-top:1px solid var(--line)">${capBtn(v)}</div>`;
+  const w0 = workOf(v.k[0]), ws = inSheet ? [] : v.k.map(workOf).filter(Boolean);
+  return `<article class="v ${S.vids[v.id] ? "seen" : ""}" data-v1="${esc(v.id)}"><a class="vp" style="background:${w0 ? VCOL[w0.p] : "#4a3c39"}" href="${esc(v.u)}" target="_blank" rel="noopener" data-yt aria-label="Regarder : ${esc(v.t)}">${PLAY}${v.d ? `<span>${esc(v.d)}</span>` : ""}</a><div><a class="vt" href="${esc(v.u)}" target="_blank" rel="noopener" data-yt>${nb(v.t)}</a><p class="tiny mute">${esc(v.c)}${VLG[v.l] ? " · " + VLG[v.l] : ""}</p>${v.n ? `<p class="small">${nb(v.n)}</p>` : ""}<div class="row">${vuBox(v)}${ws.map(w => `<button type="button" class="lk" data-ow="${w.id}">${w.n}. ${esc(w.t)}</button>`).join("")}${v.my && !inSheet ? `<button type="button" class="lk" data-vdel="${esc(v.id)}">Retirer</button>` : ""}</div></div></article>`;
+}
+const vGroup = (t, L, open, extra = "") => L.length || extra ? `<details class="card vg" ${open ? "open" : ""}><summary><strong>${esc(t)}</strong> <span class="tiny mute" data-ct></span></summary><div style="margin-top:10px">${L.map(v => vItem(v)).join("")}</div>${extra}</details>` : "";
+function vHead() {
+  const n = allV().length, s = vSeen(); if ($("v-head")) $("v-head").textContent = `${plural(s, "vue")} sur ${n}`;
+  document.querySelectorAll("#v-videos .vg").forEach(d => { const a = d.querySelectorAll("[data-v1]").length, b = d.querySelectorAll(".seen").length; d.querySelector("[data-ct]").textContent = `· ${plural(a, "vidéo")}${b ? `, ${plural(b, "vue")}` : ""}`; });
+}
+function renderVideos() {
+  if (!$("v-groups")) return;
+  const cat = $("vf-cat").value, du = $("vf-dur").value, st = $("vf-st").value, fr = $("vf-fr").checked, f = !!(cat || du || st || fr);
+  const ok = v => { const m = vMin(v.d); return (!du || (m > 0 && (du === "c" ? m < 5 : du === "m" ? m >= 5 && m <= 15 : m > 15))) && (!st || (st === "vu") === !!S.vids[v.id]) && (!fr || v.l === "fr" || !!v.my); };
+  const Y = allV().filter(v => !isCap(v)), A = Y.filter(ok), w = WEEKS[weekIdx()];
+  const wk = (w.works.length ? w.works : W.slice().sort((a, b) => lvl(a.id) - lvl(b.id)).slice(0, 3)).map(x => x.id);
+  $("v-caps").innerHTML = CAPS.map(capItem).join("");
+  $("v-week").innerHTML = vGroup(w.works.length ? "À regarder cette semaine" : "À revoir : tes œuvres les plus fragiles", Y.filter(v => v.k.some(k => wk.includes(k))), true);
+  let h = "";
+  if (!cat || cat === "m") h += vGroup("Méthode et concours", A.filter(v => !workOf(v.k[0])), f);
+  if (!cat || cat === "w") [P1, P2, P3].forEach(p => {
+    const none = f ? [] : W.filter(x => x.p === p && !vFor(x.id).length);
+    h += vGroup(p, A.filter(v => (workOf(v.k[0]) || {}).p === p), f, none.length ? `<p class="small mute" style="margin:8px 0 0">Pas de vidéo fiable trouvée pour ${none.map(x => `« ${esc(x.t)} »`).join(", ")}. Si tu en repères une, ajoute-la plus bas.</p>` : "");
+  });
+  $("v-groups").innerHTML = h || `<p class="small mute">Aucune vidéo ne correspond à ces choix.</p>`;
+  vHead(); keepStat();
+}
+["vf-cat", "vf-dur", "vf-st", "vf-fr"].forEach(i => { if ($(i)) $(i).addEventListener("change", renderVideos); });
+function vMark(id, on) {
+  if (on) S.vids[id] = Date.now(); else delete S.vids[id]; save();
+  document.querySelectorAll("[data-v1]").forEach(a => { if (a.dataset.v1 === id) { a.classList.toggle("seen", on); const c = a.querySelector("[data-vid]"); if (c) c.checked = on; } });
+  vHead();
+}
+/* premier appui sur l'image : lecture, puis commandes habituelles du lecteur */
+const playCap = b => { const v = b.previousElementSibling; b.remove(); v.controls = true; v.play().catch(() => {}); };
+function openCap(id) { const c = CAPS.find(x => x.id === id); if (!c) return; const b = openSheet(c.t); b.innerHTML = capItem(c); playCap(b.querySelector("[data-play]")); }
+/* une seule vidéo à la fois ; regardée jusqu'au bout = cochée */
+document.addEventListener("play", e => document.querySelectorAll("video").forEach(v => { if (v !== e.target) v.pause(); }), true);
+document.addEventListener("ended", e => { const id = e.target.dataset && e.target.dataset.cap; if (id) vMark(id, true); }, true);
+document.addEventListener("error", e => { const v = e.target; if (!v.dataset || !v.dataset.cap || v.closest(".cap").querySelector(".bad")) return; v.parentElement.insertAdjacentHTML("afterend", `<p class="small bad">${navigator.onLine ? "Lecture impossible pour l'instant : réessaie dans un moment." : "Il faut du réseau pour cette vidéo, ou l'avoir gardée dans le téléphone."}</p>`); }, true);
+document.addEventListener("change", e => { const id = e.target.dataset && e.target.dataset.vid; if (id) vMark(id, e.target.checked); });
+document.addEventListener("click", e => {
+  const t = e.target.closest ? e.target.closest("[data-play],[data-capopen],[data-train],[data-ow],[data-vdel],a[data-yt]") : null; if (!t) return; const d = t.dataset;
+  if (d.play !== undefined) playCap(t);
+  else if (d.capopen) openCap(d.capopen);
+  else if (d.train) startQuiz(d.train.split(","));
+  else if (d.ow) openWork(d.ow);
+  else if (d.vdel) { S.myv = S.myv.filter(m => m.id !== d.vdel); delete S.vids[d.vdel]; save(); renderVideos(); toast("Vidéo retirée."); }
+  else if (!navigator.onLine) { e.preventDefault(); toast("Il faut du réseau pour regarder cette vidéo."); }
+});
+/* garder les vidéos de l'application pour le hors-ligne : sw.js les lit dans cette réserve */
+const VIDC = "edl-vid-v1", capUrl = c => new URL(c.f + ".mp4", location.href).href;
+async function keptCaps() { if (!("caches" in window)) return 0; const c = await caches.open(VIDC); let n = 0; for (const x of CAPS) if (await c.match(capUrl(x))) n++; return n; }
+async function keepStat() { const n = await keptCaps().catch(() => 0), all = n === CAPS.length; if (!$("v-keep")) return; $("v-keep").disabled = all; $("v-keep").textContent = all ? "5 vidéos gardées dans le téléphone ✓" : "Garder ces 5 vidéos dans le téléphone (12 Mo)"; }
+if ($("v-keep")) $("v-keep").onclick = async () => {
+  if (!("caches" in window) || !navigator.onLine) { toast("Il faut du réseau pour télécharger les vidéos."); return; }
+  const b = $("v-keep"); b.disabled = true; let fail = 0;
+  const c = await caches.open(VIDC);
+  for (const [i, x] of CAPS.entries()) { b.textContent = `Téléchargement ${i + 1} sur ${CAPS.length}…`; try { if (!(await c.match(capUrl(x)))) { const r = await fetch(capUrl(x)); if (r.status !== 200) throw 0; await c.put(capUrl(x), r); } } catch (e) { fail++; } }
+  await keepStat(); toast(fail ? "Téléchargement incomplet : réessaie avec un meilleur réseau." : "Les 5 vidéos marchent maintenant sans réseau.");
+};
+if ($("v-add")) {
+  $("va-w").innerHTML = `<option value="">Méthode ou culture générale</option>` + W.map(w => `<option value="${w.id}">${w.n}. ${esc(w.t)}</option>`).join("");
+  $("v-add").addEventListener("submit", e => {
+    e.preventDefault(); let u; try { u = new URL($("va-u").value.trim()); } catch (x) { u = null; }
+    if (!u || u.protocol !== "https:") { toast("Colle le lien complet, qui commence par https://"); return; }
+    const y = /^(www\.|m\.)?youtube\.com$/.test(u.hostname) ? u.searchParams.get("v") : u.hostname === "youtu.be" ? u.pathname.slice(1) : "";
+    const url = /^[\w-]{11}$/.test(y || "") ? "https://www.youtube.com/watch?v=" + y : u.href;
+    if (allV().some(v => v.u === url)) { toast("Cette vidéo est déjà dans la liste."); return; }
+    S.myv.push({id: "m" + Date.now(), u: url, t: $("va-t").value.trim().slice(0, 160) || u.hostname, w: $("va-w").value}); save();
+    $("v-add").reset(); if (document.activeElement) document.activeElement.blur(); renderVideos(); toast("Vidéo ajoutée.");
+  });
+}
+if ($("r-caps")) $("r-caps").innerHTML = CAPS.map(capBtn).join("");
+[["mv-desc", ["BsYRu6JySMk", "79bCNQiFI-w"]], ["mv-comp", ["3I262HXDO14", "szfiuuoHdsA"]]].forEach(([el, ids]) => { if ($(el)) $(el).innerHTML = ids.map(id => VID.find(v => v.id === id)).filter(Boolean).map(v => vItem(v, true)).join(""); });
+
 /* ---------- SAUVEGARDE / INSTALLATION ---------- */
 $("export").onclick = () => { const blob = new Blob([JSON.stringify(S)], {type: "application/json"}); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `prepa-louvre-${iso(today())}.json`; a.click(); toast("Copie enregistrée dans tes téléchargements."); };
 $("import").addEventListener("change", async e => { const f = e.target.files && e.target.files[0]; if (!f) return; try { const d = JSON.parse(await f.text()); if (!d || typeof d !== "object" || !d.cards) throw 0; if (!confirm("Remplacer ta progression actuelle par cette copie ?")) return; S = Object.assign(JSON.parse(JSON.stringify(BASE)), d); save(); location.reload(); } catch (err) { toast("Ce fichier n'est pas une copie de l'application."); } });
@@ -515,9 +618,18 @@ $("reset").onclick = () => { if (confirm("Tout effacer ? Ta progression sera per
 let deferred = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferred = e; $("install").classList.remove("hide"); });
 $("install").onclick = async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $("install").classList.add("hide"); };
+/* Mise à jour automatique : le téléphone garde souvent l'application ouverte en arrière-plan, donc on cherche
+   une nouvelle version à chaque retour. Elle s'affiche tout de suite, sauf si un exercice est commencé. */
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
-  navigator.serviceWorker.register("sw.js").then(() => setTimeout(() => cacheImages(false), 1500)).catch(() => {});
-  let reloaded = false; navigator.serviceWorker.addEventListener("controllerchange", () => { if (reloaded || !S.updated) return; reloaded = true; toast("Application mise à jour."); });
+  const sw = navigator.serviceWorker; let ctl = sw.controller, ready = false, touched = false;
+  addEventListener("pointerdown", () => { touched = true; }, true); addEventListener("keydown", () => { touched = true; }, true);
+  const busy = () => touched || !!picBlob || !$("sheet").classList.contains("hide") || !!(document.activeElement && document.activeElement.matches("textarea,select,input:not([type=checkbox])"));
+  const apply = () => { if (ready && !busy()) { ready = false; location.reload(); } };
+  sw.addEventListener("controllerchange", () => { const first = !ctl; ctl = sw.controller; if (first) return; ready = true; if (busy()) toast("Nouvelle version prête : elle s'affichera à ta prochaine ouverture."); else apply(); });
+  sw.register("sw.js").then(reg => {
+    setTimeout(() => cacheImages(false), 1500);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) return; touched = false; apply(); reg.update().catch(() => {}); });
+  }).catch(() => {});
 }
 
 /* ---------- DÉMARRAGE ---------- */
